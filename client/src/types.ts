@@ -356,7 +356,9 @@ export type PageImpactRow = {
   attributionValue: number;
   impact: PageImpactLevel;
   uniqueViews: number;
+  goalBoundSessions: number;
   impactChangePercent: number | null;
+  impactChange: number | null;
 };
 
 export type PageImpactReportResponse = {
@@ -373,6 +375,9 @@ export type PageImpactReportResponse = {
     start: string;
     end: string;
   };
+  rankBy?: string;
+  markovVersion?: string;
+  totalPages?: number;
   rows: PageImpactRow[];
 };
 
