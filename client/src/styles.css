@@ -2945,52 +2945,103 @@ small {
 .path-node-dot {
   border-radius: 999px;
   display: inline-block;
-  height: 12px;
-  width: 22px;
+  height: 10px;
+  width: 10px;
 }
 
 .path-node-dot.entry {
-  background: #22c3e6;
+  background: #1b2a4a;
 }
 
 .path-node-dot.touchpoint {
-  background: #a5dde0;
+  background: #c5daf8;
 }
 
 .path-node-dot.goal {
-  background: #4b53f0;
+  background: #3cbf7a;
 }
 
-.converting-paths-list {
-  display: flex;
-  flex-direction: column;
+.converting-paths-table-wrap {
+  overflow-x: auto;
 }
 
-.converting-paths-row {
-  align-items: center;
-  border-top: 1px solid #eef1f4;
-  display: grid;
-  gap: 18px;
-  grid-template-columns: 90px minmax(0, 1fr);
-  padding: 12px 0;
+.converting-paths-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
 }
 
-.converting-paths-row-head {
-  border-top: none;
-  padding: 0 0 6px;
+.converting-paths-table th,
+.converting-paths-table td {
+  padding: 14px 16px;
+  text-align: left;
+  vertical-align: middle;
 }
 
-.converting-paths-conversions-head {
-  color: #7b8794;
-  font-size: 12px;
+.converting-paths-table thead th {
+  background: #f4f6f8;
+  color: #8b95a1;
+  font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
+}
+
+.converting-paths-table thead th:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.converting-paths-table thead th:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.converting-paths-table tbody td {
+  border-bottom: 1px solid #eef1f4;
+}
+
+.converting-paths-rank {
+  color: #8b95a1;
+  width: 48px;
+}
+
+.converting-paths-table th.converting-paths-metric,
+.converting-paths-table td.converting-paths-conversions,
+.converting-paths-table td.converting-paths-share,
+.converting-paths-table td.converting-paths-change-cell {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .converting-paths-conversions {
   color: #1f2933;
-  font-size: 15px;
+  font-weight: 600;
+}
+
+.converting-paths-share {
+  color: #6b7684;
+}
+
+.converting-paths-change {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: 12px;
   font-weight: 700;
+  min-width: 64px;
+  padding: 4px 10px;
+  text-align: center;
+}
+
+.converting-paths-change.up {
+  background: #e7f6ee;
+  color: #1f9d55;
+}
+
+.converting-paths-change.down {
+  background: #fdecec;
+  color: #e11d48;
+}
+
+.converting-paths-change.flat {
+  background: #f3f4f6;
+  color: #6b7684;
 }
 
 .converting-paths-flow {
@@ -3020,16 +3071,16 @@ small {
 }
 
 .path-node.entry {
-  background: #22c3e6;
+  background: #1b2a4a;
 }
 
 .path-node.touchpoint {
-  background: #a5dde0;
-  color: #33707a;
+  background: #d7e6fb;
+  color: #3d5a80;
 }
 
 .path-node.goal {
-  background: #4b53f0;
+  background: #3cbf7a;
 }
 
 .converting-paths-chevron {

@@ -329,6 +329,8 @@ export type ConvertingPathNode = {
 export type ConvertingPathRow = {
   rank: number;
   conversions: number;
+  share: number;
+  conversionChangePercent: number | null;
   nodes: ConvertingPathNode[];
 };
 

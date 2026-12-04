@@ -1,24 +1,26 @@
 import type { ConvertingPathNodeType, ConvertingPathsReportResponse } from "../../types";
-import { formatNumber } from "../../utils/format";
+import { formatNumber, formatPercent } from "../../utils/format";
 
 type TopConvertingPathsProps = {
   data: ConvertingPathsReportResponse;
 };
 
 const LEGEND: Array<{ type: ConvertingPathNodeType; label: string }> = [
-  { type: "entry", label: "Entry Point" },
-  { type: "touchpoint", label: "Touchpoint" },
+  { type: "entry", label: "Entry source" },
+  { type: "touchpoint", label: "Page" },
   { type: "goal", label: "Goal" }
 ];
 
 export function TopConvertingPaths({ data }: TopConvertingPathsProps) {
+  const goalLabel = data.goal.path || "goal";
+
   return (
     <section className="card converting-paths-card">
       <div className="converting-paths-header">
         <div>
           <h2>{data.title}</h2>
           <p className="attribution-report-description">
-            Highest converting paths for the current conversion goal.
+            The journeys that most often end in a {goalLabel} conversion this period.
           </p>
         </div>
         <div className="converting-paths-legend">
@@ -34,28 +36,64 @@ export function TopConvertingPaths({ data }: TopConvertingPathsProps) {
       {data.rows.length === 0 ? (
         <p className="converting-paths-empty">No converting paths found for the selected date range.</p>
       ) : (
-        <div className="converting-paths-list">
-          <div className="converting-paths-row converting-paths-row-head">
-            <span className="converting-paths-conversions-head">Conversions</span>
-            <span />
-          </div>
-          {data.rows.map((row) => (
-            <div key={row.rank} className="converting-paths-row">
-              <span className="converting-paths-conversions">{formatNumber(row.conversions)}</span>
-              <div className="converting-paths-flow">
-                {row.nodes.map((node, index) => (
-                  <span key={`${row.rank}-${index}-${node.label}`} className="converting-paths-step">
-                    <span className={`path-node ${node.type}`} title={node.label}>
-                      {node.label}
-                    </span>
-                    {index < row.nodes.length - 1 ? <span className="converting-paths-chevron">›</span> : null}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
+        <div className="table-scroll converting-paths-table-wrap">
+          <table className="converting-paths-table">
+            <thead>
+              <tr>
+                <th className="converting-paths-rank">#</th>
+                <th>Path</th>
+                <th className="converting-paths-metric">Conversions</th>
+                <th className="converting-paths-metric">Share</th>
+                <th className="converting-paths-metric">vs prior</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row) => (
+                <tr key={row.rank}>
+                  <td className="converting-paths-rank">{row.rank}</td>
+                  <td>
+                    <div className="converting-paths-flow">
+                      {row.nodes.map((node, index) => (
+                        <span key={`${row.rank}-${index}-${node.label}`} className="converting-paths-step">
+                          <span className={`path-node ${node.type}`} title={node.label}>
+                            {node.label}
+                          </span>
+                          {index < row.nodes.length - 1 ? <span className="converting-paths-chevron">›</span> : null}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="converting-paths-conversions">{formatNumber(row.conversions ?? 0)}</td>
+                  <td className="converting-paths-share">
+                    {row.share == null ? "—" : formatPercent(row.share)}
+                  </td>
+                  <td className="converting-paths-change-cell">
+                    <ConversionChange value={row.conversionChangePercent} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </section>
   );
+}
+
+function ConversionChange({ value }: { value: number | null }) {
+  if (value == null || Number.isNaN(value)) {
+    return <span className="converting-paths-change flat">—</span>;
+  }
+
+  const formatted = `${value > 0 ? "+" : ""}${value.toFixed(1)}%`;
+
+  if (value > 0) {
+    return <span className="converting-paths-change up">{formatted}</span>;
+  }
+
+  if (value < 0) {
+    return <span className="converting-paths-change down">{formatted}</span>;
+  }
+
+  return <span className="converting-paths-change flat">{formatted}</span>;
 }
