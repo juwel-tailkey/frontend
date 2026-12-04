@@ -12,9 +12,10 @@ import {
 type DateRangePickerProps = {
   value: DateRange;
   onChange: (range: DateRange) => void;
+  formatLabel?: (range: DateRange) => string;
 };
 
-export function DateRangePicker({ value, onChange }: DateRangePickerProps) {
+export function DateRangePicker({ value, onChange, formatLabel = formatDateRangeLabel }: DateRangePickerProps) {
   const [open, setOpen] = useState(false);
   const [preset, setPreset] = useState<DateRangePreset>("this_month");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -52,7 +53,7 @@ export function DateRangePicker({ value, onChange }: DateRangePickerProps) {
   return (
     <div className="date-range-picker" ref={containerRef}>
       <button type="button" className="date-range-trigger" onClick={() => setOpen((current) => !current)}>
-        <span className="date-range-label">{formatDateRangeLabel(value)}</span>
+        <span className="date-range-label">{formatLabel(value)}</span>
         <span aria-hidden>▾</span>
       </button>
 

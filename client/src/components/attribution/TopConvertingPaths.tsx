@@ -1,4 +1,5 @@
 import type { ConvertingPathNodeType, ConvertingPathsReportResponse } from "../../types";
+import { usePagination } from "../../hooks/usePagination";
 import { formatNumber, formatPercent } from "../../utils/format";
 
 type TopConvertingPathsProps = {
@@ -12,7 +13,9 @@ const LEGEND: Array<{ type: ConvertingPathNodeType; label: string }> = [
 ];
 
 export function TopConvertingPaths({ data }: TopConvertingPathsProps) {
+  const pagination = usePagination(data.rows);
   const goalLabel = data.goal.path || "goal";
+  const showingAll = data.rows.length > 0 && pagination.itemsPerPage >= data.rows.length;
 
   return (
     <section className="card converting-paths-card">
@@ -48,7 +51,7 @@ export function TopConvertingPaths({ data }: TopConvertingPathsProps) {
               </tr>
             </thead>
             <tbody>
-              {data.rows.map((row) => (
+              {pagination.paginatedData.map((row) => (
                 <tr key={row.rank}>
                   <td className="converting-paths-rank">{row.rank}</td>
                   <td>
@@ -76,6 +79,41 @@ export function TopConvertingPaths({ data }: TopConvertingPathsProps) {
           </table>
         </div>
       )}
+
+      <footer className="converting-paths-footer">
+        <p>Source: GA4 via BigQuery · Share = path conversions ÷ all conversions in this result.</p>
+        {data.rows.length > 0 ? (
+          <div className="converting-paths-pager">
+            <button
+              type="button"
+              className="converting-paths-view-all"
+              onClick={() => pagination.handleItemsPerPageChange(data.rows.length)}
+              disabled={showingAll}
+            >
+              View all paths
+            </button>
+            <span>
+              {pagination.startIndex}–{pagination.endIndex} of {pagination.totalItems}
+            </span>
+            <button
+              type="button"
+              onClick={pagination.handlePrevious}
+              disabled={pagination.currentPage === 1}
+              aria-label="Previous paths"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              onClick={pagination.handleNext}
+              disabled={pagination.currentPage === pagination.totalPages || pagination.totalPages === 0}
+              aria-label="Next paths"
+            >
+              ›
+            </button>
+          </div>
+        ) : null}
+      </footer>
     </section>
   );
 }
