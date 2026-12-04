@@ -250,7 +250,7 @@ export function DashboardPage() {
       .catch((requestError: unknown) => {
         const isAbort = requestError instanceof DOMException && requestError.name === "AbortError";
         if (isMounted && !isAbort) {
-          setBlockError(requestError instanceof Error ? requestError.message : "Unable to load block view.");
+          setBlockError(requestError instanceof Error ? requestError.message : "Unable to load journey flow.");
         }
       })
       .finally(() => {
@@ -338,7 +338,7 @@ export function DashboardPage() {
 
       {activeProject.goal ? (
         <section className="performance-report-section">
-          <h2>Block View</h2>
+          <h2>Journey Flow</h2>
           <p className="attribution-report-description">
             Layered page flow showing onward actions per page with their click-through rate, colored by the page's
             ATB-Impact (Markov removal effect) toward the conversion goal.
@@ -347,13 +347,13 @@ export function DashboardPage() {
           {blockLoading && !blockReport ? (
             <section className="card block-view-card">
               <CardLoader
-                message={blockProgressMessage ?? "Loading block view"}
+                message={blockProgressMessage ?? "Loading journey flow"}
                 subtitle={blockProgressMessage ? "The custom model is generating your report…" : "Fetching data from BigQuery…"}
               />
             </section>
           ) : blockError && !blockReport ? (
             <section className="card block-view-card">
-              <h2>Block View failed to load</h2>
+              <h2>Journey Flow failed to load</h2>
               <p>{blockError}</p>
             </section>
           ) : blockReport ? (

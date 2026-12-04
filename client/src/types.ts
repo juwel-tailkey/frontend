@@ -284,12 +284,21 @@ export type BlockFlowSourceOption = {
   sessions: number;
 };
 
+export type BlockFlowStep = {
+  step: number;
+  totalPages: number;
+  visiblePages: number;
+  groupedPages: number;
+  totalSessions: number;
+};
+
 export type BlockFlowNode = {
   id: string;
   page: string;
-  column: number;
+  contentBlock: string | null;
+  step: number;
   order: number;
-  uniqueViews: number;
+  sessions: number;
   ctr: number;
   impact: number;
   attributionValue: number;
@@ -299,7 +308,7 @@ export type BlockFlowEdge = {
   id: string;
   fromNodeId: string;
   toNodeId: string;
-  label: string;
+  sessions: number;
   ctr: number;
   impact: number;
 };
@@ -314,7 +323,13 @@ export type BlockFlowResponse = {
     start: string;
     end: string;
   };
+  markovVersion?: string;
+  goalConversionRate: number;
+  nodeMetric?: string;
+  maxVisiblePagesPerStep?: number;
+  totalSteps: number;
   sources: BlockFlowSourceOption[];
+  steps: BlockFlowStep[];
   nodes: BlockFlowNode[];
   edges: BlockFlowEdge[];
 };

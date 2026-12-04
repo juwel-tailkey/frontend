@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import type { BlockFlowEdge, BlockFlowResponse, SegmentRecord } from "../../types";
+import type { BlockFlowResponse, BlockFlowStep, SegmentRecord } from "../../types";
 import { formatNumber, formatPercent } from "../../utils/format";
 
 type BlockViewProps = {
@@ -15,6 +15,9 @@ type BlockViewProps = {
 const CARD_WIDTH = 210;
 const COLUMN_GAP = 92;
 const LABEL_HEIGHT = 20;
+const CONTENT_BLOCK_H = 18;
+const STEP_HEADING_H = 28;
+const MORE_PAGES_H = 22;
 const SUMMARY_ROW_H = 46;
 const METRICS_H = 184;
 const V_GAP = 26;
@@ -23,14 +26,22 @@ const CANVAS_PADDING = 16;
 type PositionedNode = {
   id: string;
   page: string;
-  column: number;
-  uniqueViews: number;
+  step: number;
+  sessions: number;
+  contentBlock: string | null;
   ctr: number;
   impact: number;
   attributionValue: number;
   x: number;
   y: number;
   isOpen: boolean;
+};
+
+type StepHeading = {
+  step: number;
+  x: number;
+  groupedPages: number;
+  moreY: number | null;
 };
 
 type Link = {
@@ -59,6 +70,53 @@ function shortLabel(path: string): string {
   return segment ? segment : path;
 }
 
+function visibleContentBlock(value: string | null | undefined): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+function stepIndex(step: number): number {
+  return Math.max(0, step - 1);
+}
+
+function metricLabel(metric: string | undefined): string {
+  if (!metric || metric === "goal_bound_sessions") {
+    return "Goal-bound sessions";
+  }
+  return metric.replaceAll("_", " ");
+}
+
+function formatGoalRate(rate: number): string {
+  if (!Number.isFinite(rate)) {
+    return "—";
+  }
+  return `${(rate * 100).toFixed(2)}%`;
+}
+
+function stepsFor(data: BlockFlowResponse): BlockFlowStep[] {
+  if (data.steps.length > 0) {
+    return [...data.steps].sort((a, b) => a.step - b.step);
+  }
+
+  const seen = new Set<number>();
+  for (const node of data.nodes) {
+    seen.add(node.step);
+  }
+
+  return [...seen]
+    .sort((a, b) => a - b)
+    .map((step) => ({
+      step,
+      totalPages: 0,
+      visiblePages: 0,
+      groupedPages: 0,
+      totalSessions: 0
+    }));
+}
+
 export function BlockView({
   data,
   segments,
@@ -84,8 +142,9 @@ export function BlockView({
   const layout = useMemo(() => {
     const columnRunningY = new Map<number, number>();
     const positioned = new Map<string, PositionedNode>();
+    const steps = stepsFor(data);
 
-    const sorted = [...data.nodes].sort((a, b) => a.column - b.column || a.order - b.order);
+    const sorted = [...data.nodes].sort((a, b) => a.step - b.step || a.order - b.order);
 
     let maxImpact = 0;
     for (const node of data.nodes) {
@@ -96,19 +155,29 @@ export function BlockView({
     }
     const impactDivisor = maxImpact > 0 ? maxImpact : 1;
 
+    let maxEdgeSessions = 0;
+    for (const edge of data.edges) {
+      if (Number.isFinite(edge.sessions)) {
+        maxEdgeSessions = Math.max(maxEdgeSessions, edge.sessions);
+      }
+    }
+
     for (const node of sorted) {
       const isOpen = expanded.has(node.id);
+      const contentBlock = visibleContentBlock(node.contentBlock);
+      const labelStack = LABEL_HEIGHT + (contentBlock ? CONTENT_BLOCK_H : 0);
       const cardHeight = SUMMARY_ROW_H + (isOpen ? METRICS_H : 0);
-      const blockHeight = LABEL_HEIGHT + cardHeight;
+      const blockHeight = labelStack + cardHeight;
 
-      const runningY = columnRunningY.get(node.column) ?? CANVAS_PADDING;
-      const x = CANVAS_PADDING + node.column * (CARD_WIDTH + COLUMN_GAP);
+      const runningY = columnRunningY.get(node.step) ?? CANVAS_PADDING + STEP_HEADING_H;
+      const x = CANVAS_PADDING + stepIndex(node.step) * (CARD_WIDTH + COLUMN_GAP);
 
       positioned.set(node.id, {
         id: node.id,
         page: node.page,
-        column: node.column,
-        uniqueViews: Number.isFinite(node.uniqueViews) ? node.uniqueViews : 0,
+        step: node.step,
+        sessions: Number.isFinite(node.sessions) ? node.sessions : 0,
+        contentBlock,
         ctr: Number.isFinite(node.ctr) ? node.ctr : 0,
         impact: Number.isFinite(node.impact) ? node.impact : 0,
         attributionValue: Number.isFinite(node.attributionValue) ? node.attributionValue : 0,
@@ -117,8 +186,21 @@ export function BlockView({
         isOpen
       });
 
-      columnRunningY.set(node.column, runningY + blockHeight + V_GAP);
+      columnRunningY.set(node.step, runningY + blockHeight + V_GAP);
     }
+
+    const headings: StepHeading[] = steps.map((step) => {
+      const x = CANVAS_PADDING + stepIndex(step.step) * (CARD_WIDTH + COLUMN_GAP);
+      const columnEnd = columnRunningY.get(step.step);
+      const groupedPages = step.groupedPages > 0 ? step.groupedPages : 0;
+
+      return {
+        step: step.step,
+        x,
+        groupedPages,
+        moreY: groupedPages > 0 ? (columnEnd ?? CANVAS_PADDING + STEP_HEADING_H) : null
+      };
+    });
 
     const links: Link[] = [];
     for (const edge of data.edges) {
@@ -128,30 +210,43 @@ export function BlockView({
         continue;
       }
 
+      const sourceLabel = LABEL_HEIGHT + (source.contentBlock ? CONTENT_BLOCK_H : 0);
+      const targetLabel = LABEL_HEIGHT + (target.contentBlock ? CONTENT_BLOCK_H : 0);
       const sx = source.x + CARD_WIDTH;
-      const sy = source.y + LABEL_HEIGHT + SUMMARY_ROW_H / 2;
+      const sy = source.y + sourceLabel + SUMMARY_ROW_H / 2;
       const tx = target.x;
-      const ty = target.y + LABEL_HEIGHT + SUMMARY_ROW_H / 2;
+      const ty = target.y + targetLabel + SUMMARY_ROW_H / 2;
       const midX = sx + (tx - sx) / 2;
+      const sessions = Number.isFinite(edge.sessions) ? edge.sessions : 0;
+      const thickness = maxEdgeSessions > 0 ? 1.5 + (sessions / maxEdgeSessions) * 6.5 : 2;
 
       links.push({
         id: edge.id,
         path: `M ${sx},${sy} C ${midX},${sy} ${midX},${ty} ${tx},${ty}`,
         color: interpolateBlue(edge.impact / impactDivisor),
-        width: 2 + Math.min(6, edge.ctr * 6)
+        width: thickness
       });
     }
 
     let width = CANVAS_PADDING * 2;
     let height = CANVAS_PADDING * 2;
     for (const node of positioned.values()) {
+      const labelStack = LABEL_HEIGHT + (node.contentBlock ? CONTENT_BLOCK_H : 0);
       const cardHeight = SUMMARY_ROW_H + (node.isOpen ? METRICS_H : 0);
       width = Math.max(width, node.x + CARD_WIDTH + CANVAS_PADDING);
-      height = Math.max(height, node.y + LABEL_HEIGHT + cardHeight + CANVAS_PADDING);
+      height = Math.max(height, node.y + labelStack + cardHeight + CANVAS_PADDING);
+    }
+    for (const heading of headings) {
+      width = Math.max(width, heading.x + CARD_WIDTH + CANVAS_PADDING);
+      if (heading.moreY !== null) {
+        height = Math.max(height, heading.moreY + MORE_PAGES_H + CANVAS_PADDING);
+      }
     }
 
-    return { nodes: [...positioned.values()], links, width, height, impactDivisor };
+    return { nodes: [...positioned.values()], headings, links, width, height, impactDivisor };
   }, [data, expanded]);
+
+  const totalSteps = data.totalSteps > 0 ? data.totalSteps : layout.headings.length;
 
   return (
     <section className="card block-view-card">
@@ -173,7 +268,15 @@ export function BlockView({
         </label>
         <label className="block-view-filter">
           <span>View</span>
-          <span className="block-view-filter-value">Block View</span>
+          <span className="block-view-filter-value">Journey Flow</span>
+        </label>
+        <label className="block-view-filter">
+          <span>Steps</span>
+          <span className="block-view-filter-value">{formatNumber(totalSteps)}</span>
+        </label>
+        <label className="block-view-filter">
+          <span>Goal conversion</span>
+          <span className="block-view-filter-value">{formatGoalRate(data.goalConversionRate)}</span>
         </label>
         <label className="block-view-filter">
           <span>Segment</span>
@@ -188,7 +291,7 @@ export function BlockView({
         </label>
         <label className="block-view-filter">
           <span>Data Filter</span>
-          <span className="block-view-filter-value">User Count</span>
+          <span className="block-view-filter-value">{metricLabel(data.nodeMetric)}</span>
         </label>
       </div>
 
@@ -211,6 +314,12 @@ export function BlockView({
                 ))}
               </svg>
 
+              {layout.headings.map((heading) => (
+                <div key={`step-${heading.step}`} className="block-step-heading" style={{ left: heading.x, top: CANVAS_PADDING }}>
+                  Step {heading.step}
+                </div>
+              ))}
+
               {layout.nodes.map((node) => (
                 <div
                   key={node.id}
@@ -220,6 +329,11 @@ export function BlockView({
                   <div className="block-node-title" title={node.page}>
                     {node.page}
                   </div>
+                  {node.contentBlock ? (
+                    <div className="block-node-content" title={node.contentBlock}>
+                      {node.contentBlock}
+                    </div>
+                  ) : null}
                   <div className={`block-card${node.isOpen ? " is-open" : ""}`}>
                     <span
                       className="block-diamond"
@@ -244,8 +358,8 @@ export function BlockView({
                     {node.isOpen ? (
                       <div className="block-card-metrics">
                         <div className="block-card-metric">
-                          <span className="block-card-metric-key">Users</span>
-                          <span className="block-card-metric-value">{formatNumber(node.uniqueViews)}</span>
+                          <span className="block-card-metric-key">Sessions</span>
+                          <span className="block-card-metric-value">{formatNumber(node.sessions)}</span>
                         </div>
                         <div className="block-card-metric is-highlight">
                           <span className="block-card-metric-key">CTR</span>
@@ -264,6 +378,14 @@ export function BlockView({
                   </div>
                 </div>
               ))}
+
+              {layout.headings.map((heading) =>
+                heading.moreY !== null ? (
+                  <div key={`more-${heading.step}`} className="block-more-pages" style={{ left: heading.x, top: heading.moreY }}>
+                    +{formatNumber(heading.groupedPages)} more pages
+                  </div>
+                ) : null
+              )}
             </div>
           </div>
 
