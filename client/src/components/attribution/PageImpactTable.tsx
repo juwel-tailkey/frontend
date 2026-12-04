@@ -12,9 +12,14 @@ const IMPACT_LABELS: Record<PageImpactLevel, string> = {
   low: "Low"
 };
 
+const DEFAULT_RANK_BY = "removal_effect";
+
 export function PageImpactTable({ data }: PageImpactTableProps) {
   const pagination = usePagination(data.rows);
   const goalLabel = data.goal.path || "goal";
+  const rankBy = data.rankBy || DEFAULT_RANK_BY;
+  const rankLabel = rankBy.replaceAll("_", " ");
+  const reportedTotal = data.totalPages && data.totalPages > 0 ? data.totalPages : data.rows.length;
   const showingAll = data.rows.length > 0 && pagination.itemsPerPage >= data.rows.length;
 
   return (
@@ -23,7 +28,7 @@ export function PageImpactTable({ data }: PageImpactTableProps) {
         <div>
           <h2>{data.title}</h2>
           <p className="attribution-report-description">
-            How much each page contributes to {goalLabel} conversions, ranked by removal effect.
+            How much each page contributes to {goalLabel} conversions, ranked by {rankLabel}.
           </p>
         </div>
         <button
@@ -88,7 +93,7 @@ export function PageImpactTable({ data }: PageImpactTableProps) {
         {data.rows.length > 0 ? (
           <div className="page-impact-pager">
             <span>
-              {pagination.startIndex}–{pagination.endIndex} of {pagination.totalItems}
+              {pagination.startIndex}–{Math.min(pagination.endIndex, reportedTotal)} of {reportedTotal}
             </span>
             <button
               type="button"
