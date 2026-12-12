@@ -5,6 +5,7 @@ import { GuestRoute } from "./components/GuestRoute";
 import { ProtectedAppShell } from "./components/ProtectedAppShell";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
+import { fetchBillingStatus } from "./api/billing";
 import { fetchSetupState } from "./api";
 import { AdminLayout } from "./layouts/AdminLayout";
 import { AudienceFlowReportPage } from "./pages/AudienceFlowReportPage";
@@ -12,6 +13,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { PageLevelAttributionPage } from "./pages/PageLevelAttributionPage";
 import { PerformanceDataPage } from "./pages/PerformanceDataPage";
 import { LoginPage } from "./pages/LoginPage";
+import { BillingPage } from "./pages/BillingPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ProjectFormPage } from "./pages/ProjectFormPage";
@@ -42,6 +44,7 @@ export function App() {
               <Route path="/dashboard/projects" element={<ProjectsPage />} />
               <Route path="/dashboard/projects/new" element={<ProjectFormPage />} />
               <Route path="/dashboard/projects/:id/edit" element={<ProjectFormPage />} />
+              <Route path="/dashboard/billing" element={<BillingPage />} />
               <Route path="/dashboard/*" element={<PlaceholderPage />} />
               </Route>
             </Route>
@@ -58,15 +61,32 @@ function SetupHomeRedirect() {
   useEffect(() => {
     let isMounted = true;
 
-    fetchSetupState()
-      .then((state) => {
-        if (isMounted) {
-          setTarget(state.completed ? "/dashboard" : "/setup");
+    fetchBillingStatus()
+      .then((status) => {
+        if (!isMounted) {
+          return;
         }
+
+        if (!status.access) {
+          setTarget("/dashboard/billing");
+          return;
+        }
+
+        return fetchSetupState()
+          .then((state) => {
+            if (isMounted) {
+              setTarget(state.completed ? "/dashboard" : "/setup");
+            }
+          })
+          .catch(() => {
+            if (isMounted) {
+              setTarget("/setup");
+            }
+          });
       })
       .catch(() => {
         if (isMounted) {
-          setTarget("/setup");
+          setTarget("/dashboard/billing");
         }
       });
 

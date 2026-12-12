@@ -1,18 +1,21 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { ProjectSwitcher } from "../components/ProjectSwitcher";
 import { useActiveProject } from "../context/ActiveProjectContext";
+import { useBillingStatus } from "../context/BillingStatusContext";
 import { useAuth } from "../context/AuthContext";
 import tailkeyLogo from "../assets/tailkey.jpg";
 
 const navigation = [
-  { label: "Dashboard", to: "/dashboard", icon: "grid" },
+  { label: "Dashboard", to: "/dashboard", icon: "grid", end: true },
   // { label: "Audience Flow Report", to: "/dashboard/audience-flow-report", icon: "bars" },
   // { label: "Page level attribution", to: "/dashboard/page-level-attribution", icon: "bars" },
   { label: "Performance data", to: "/dashboard/performance", icon: "bars" }
 ];
 
 const dataNavigation = [{ label: "Segment inputs", to: "/dashboard/segment-inputs", icon: "bars" }];
+
+const workspaceNavigation = [{ label: "Billing", to: "/dashboard/billing", icon: "billing" }];
 
 export function AdminLayout() {
   const { user, logout } = useAuth();
@@ -41,12 +44,9 @@ export function AdminLayout() {
 
         <SidebarSection items={navigation} />
         <SidebarSection title="Data" items={dataNavigation} />
+        <SidebarSection title="Workspace" items={workspaceNavigation} />
 
-        <div className="premium-card">
-          <strong>Get more with Premium</strong>
-          <p>There are 6 days left in your trial. Upgrade for unlimited access.</p>
-          <button type="button">Upgrade</button>
-        </div>
+        <TrialCard />
       </aside>
 
       <div className="admin-main">
@@ -74,10 +74,98 @@ export function AdminLayout() {
             </button>
           </nav>
         </header>
-        <Outlet />
+        <ProductOutlet />
       </div>
     </div>
   );
+}
+
+function ProductOutlet() {
+  const { status, loading, error } = useBillingStatus();
+  const location = useLocation();
+  const onBilling = location.pathname.startsWith("/dashboard/billing");
+
+  if (loading) {
+    return (
+      <main className="state-card auth-state">
+        <h1>Loading billing</h1>
+        <p>Checking your subscription…</p>
+      </main>
+    );
+  }
+
+  if (error || !status) {
+    return (
+      <main className="state-card auth-state">
+        <h1>Billing unavailable</h1>
+        <p>{error || "Unable to check your subscription."}</p>
+      </main>
+    );
+  }
+
+  if (!status.access && !onBilling) {
+    return <Navigate to="/dashboard/billing" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function TrialCard() {
+  const { status } = useBillingStatus();
+  const navigate = useNavigate();
+
+  if (!status) {
+    return null;
+  }
+
+  let title = "Get more with Premium";
+  let body = "Upgrade for unlimited access.";
+  let action = "Upgrade";
+
+  if (status.status === "past_due") {
+    title = "Payment failed";
+    body = "Your last payment failed. Update your card to continue.";
+    action = "Update billing";
+  } else if (status.onGracePeriod) {
+    title = "Subscription ending";
+    body = status.cancelAt
+      ? `Access continues until ${new Date(status.cancelAt).toLocaleDateString()}.`
+      : "Your subscription is set to cancel.";
+    action = "Manage billing";
+  } else if (status.access && status.status === "active") {
+    title = status.planName || "Platform fee";
+    body = status.planInterval === "year" ? "Yearly plan" : status.planInterval === "month" ? "Monthly plan" : "Current plan";
+    action = "Manage billing";
+  } else if (status.access && status.daysLeft !== null) {
+    const noun = status.daysLeft === 1 ? "day" : "days";
+    const verb = status.daysLeft === 1 ? "is" : "are";
+    body = `There ${verb} ${status.daysLeft} ${noun} left in your trial. Upgrade for unlimited access.`;
+  } else {
+    title = "Trial ended";
+    body = "Your trial has ended. Upgrade to continue.";
+  }
+
+  return (
+    <div className="premium-card">
+      <strong>{title}</strong>
+      <p>{body}</p>
+      <button type="button" onClick={() => navigate("/dashboard/billing")}>
+        {action}
+      </button>
+    </div>
+  );
+}
+
+function navIconClass(icon?: string) {
+  if (icon === "grid") {
+    return "nav-icon grid";
+  }
+
+  if (icon === "billing") {
+    return "nav-icon billing";
+  }
+
+  return "nav-icon bars";
 }
 
 function SidebarSection({
@@ -85,14 +173,19 @@ function SidebarSection({
   items
 }: {
   title?: string;
-  items: Array<{ label: string; to: string; icon?: string; badge?: string }>;
+  items: Array<{ label: string; to: string; icon?: string; badge?: string; end?: boolean }>;
 }) {
   return (
     <section className="sidebar-section">
       {title && <h2>{title}</h2>}
       {items.map((item) => (
-        <NavLink key={item.label} to={item.to} className={({ isActive }) => (isActive ? "active" : undefined)}>
-          <span className={item.icon === "grid" ? "nav-icon grid" : "nav-icon bars"} />
+        <NavLink
+          key={item.label}
+          to={item.to}
+          end={item.end}
+          className={({ isActive }) => (isActive ? "active" : undefined)}
+        >
+          <span className={navIconClass(item.icon)} />
           <span>{item.label}</span>
           {item.badge && <em>{item.badge}</em>}
         </NavLink>
