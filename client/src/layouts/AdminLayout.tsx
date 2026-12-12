@@ -1,6 +1,7 @@
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { ProjectSwitcher } from "../components/ProjectSwitcher";
+import { CardLoader } from "../components/ui/CardLoader";
 import { useActiveProject } from "../context/ActiveProjectContext";
 import { useBillingStatus } from "../context/BillingStatusContext";
 import { useAuth } from "../context/AuthContext";
@@ -88,8 +89,10 @@ function ProductOutlet() {
   if (loading) {
     return (
       <main className="state-card auth-state">
-        <h1>Loading billing</h1>
-        <p>Checking your subscription…</p>
+        <CardLoader
+          message="Preparing your journey view"
+          subtitle="Tailkey is opening the pages that carry your conversions."
+        />
       </main>
     );
   }
