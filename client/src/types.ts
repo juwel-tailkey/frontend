@@ -183,6 +183,7 @@ export type EntryPointRankBy = "unique_views" | "sessions" | "cvr_to_goal";
 export type EntryPointSource = {
   label: string;
   percentage: number;
+  source?: string;
 };
 
 export type EntryPointRow = {
@@ -190,6 +191,7 @@ export type EntryPointRow = {
   pageName: string;
   uniqueViews: number;
   sessions: number;
+  goalBoundSessions?: number;
   topSources: EntryPointSource[];
   trafficChangePercent: number | null;
   cvrToGoal: number;
@@ -210,18 +212,22 @@ export type EntryPointsReportResponse = {
     end: string;
   };
   rankBy: EntryPointRankBy;
+  totalPages?: number;
   rows: EntryPointRow[];
 };
 
-export type ExitPointRankBy = "unique_views" | "sessions" | "exit_rate";
+export type ExitPointRankBy = "unique_views" | "sessions" | "exit_rate" | "exits";
 
 export type ExitPointRow = {
   rank: number;
   pageName: string;
   uniqueViews: number;
   sessions: number;
+  exits?: number;
+  exitRate?: number;
   topSources: EntryPointSource[];
   exitRateChangePercent: number | null;
+  exitRateChangePoints?: number | null;
 };
 
 export type ExitPointsReportResponse = {
@@ -239,6 +245,7 @@ export type ExitPointsReportResponse = {
     end: string;
   };
   rankBy: ExitPointRankBy;
+  totalPages?: number;
   rows: ExitPointRow[];
 };
 
@@ -248,6 +255,13 @@ export type SourceTrafficChannel = {
   label: string;
   sessions: number;
   percentage: number;
+};
+
+export type SourceChannelGroup = {
+  label: string;
+  percentage: number;
+  sessions?: number;
+  goalBoundSessions?: number;
 };
 
 export type SourceTrafficRow = {
@@ -260,6 +274,9 @@ export type SourceTrafficRow = {
   sessions: number;
   bounceRate: number;
   engagementRate: number;
+  goalBoundSessions?: number;
+  conversions?: number | null;
+  conversionChangePercent?: number | null;
 };
 
 export type SourceTrafficReportResponse = {
@@ -274,7 +291,10 @@ export type SourceTrafficReportResponse = {
   };
   rankBy: SourceTrafficRankBy;
   totalUsers: number;
+  totalGoalBoundSessions?: number;
+  totalSources?: number;
   channels: SourceTrafficChannel[];
+  channelGroups?: SourceChannelGroup[];
   rows: SourceTrafficRow[];
 };
 

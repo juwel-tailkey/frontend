@@ -6,11 +6,13 @@ import { fetchSegments } from "../api/segments";
 import { BlockView } from "../components/attribution/BlockView";
 import { PageImpactTable } from "../components/attribution/PageImpactTable";
 import { TopConvertingPaths } from "../components/attribution/TopConvertingPaths";
+import { OverviewMetrics } from "../components/dashboard/OverviewMetrics";
 import { CardLoader } from "../components/ui/CardLoader";
 import { FilterDropdown } from "../components/ui/FilterDropdown";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { useActiveProject } from "../context/ActiveProjectContext";
 import { useDateRange } from "../context/DateRangeContext";
+import { useDashboardSummary } from "../hooks/useDashboardSummary";
 import type {
   BlockFlowResponse,
   ConvertingPathsReportResponse,
@@ -18,7 +20,6 @@ import type {
   PageImpactRow,
   SegmentRecord
 } from "../types";
-import { formatNumber } from "../utils/format";
 import { formatDateRangeLabel, getDefaultDateRange, type DateRange } from "../utils/dateRange";
 
 function toSegmentId(value: string): number | null {
@@ -85,6 +86,11 @@ function topRemovalRow(rows: PageImpactRow[]): PageImpactRow | null {
 export function DashboardPage() {
   const { activeProject, loading: activeProjectLoading } = useActiveProject();
   const { dateRange, setDateRange } = useDateRange();
+  const summary = useDashboardSummary(
+    activeProject?.id ?? null,
+    dateRange,
+    !activeProjectLoading && Boolean(activeProject?.isConnected && activeProject?.goal)
+  );
 
   const [activeSegments, setActiveSegments] = useState<SegmentRecord[]>([]);
   const [segmentId, setSegmentId] = useState("");
@@ -369,14 +375,6 @@ export function DashboardPage() {
 
   const canExport = Boolean(pathsReport || blockReport || impactReport);
   const leadingImpact = impactReport ? topRemovalRow(impactReport.rows) : null;
-  const sourceSessions = blockReport
-    ? blockReport.sources.reduce((sum, source) => sum + (Number.isFinite(source.sessions) ? source.sessions : 0), 0)
-    : null;
-  const topSource = blockReport?.sources.length
-    ? blockReport.sources.reduce((best, source) => (source.sessions > best.sessions ? source : best))
-    : null;
-  const topSourceShare =
-    topSource && sourceSessions && sourceSessions > 0 ? Math.round((topSource.sessions / sourceSessions) * 100) : null;
 
   function resetFilters() {
     setDateRange(getDefaultDateRange());
@@ -447,10 +445,10 @@ export function DashboardPage() {
     <main className="dashboard-page">
       <header className="dashboard-page-header overview-header">
         <div>
-          <p className="overview-crumb">Reports / Performance data</p>
-          <h1>Performance data</h1>
+          <p className="overview-crumb">Dashboard</p>
+          <h1>Journey Overview</h1>
           <p className="overview-subtitle">
-            Where goal-bound sessions come from, where they start, and where they drop off before{" "}
+          How goal-bound journeys move through your site, and which pages carry the most weight in converting.{" "}
             {activeProject.goal?.path ?? "the goal"}.
           </p>
         </div>
@@ -520,31 +518,7 @@ export function DashboardPage() {
             </button>
           </div>
 
-          <div className="overview-metrics">
-            <article className="overview-metric">
-              <span>Goal-bound sessions</span>
-              <strong>{sourceSessions == null ? "—" : formatNumber(sourceSessions)}</strong>
-            </article>
-            <article className="overview-metric">
-              <span>Conversions</span>
-              <strong>—</strong>
-            </article>
-            <article className="overview-metric">
-              <span>Conversion rate</span>
-              <strong>
-                {blockReport && Number.isFinite(blockReport.goalConversionRate)
-                  ? `${(blockReport.goalConversionRate * 100).toFixed(2)}%`
-                  : "—"}
-              </strong>
-            </article>
-            <article className="overview-metric">
-              <span>Top converting channel</span>
-              <strong className="overview-metric-channel">{topSource?.label ?? "—"}</strong>
-              {topSourceShare != null ? (
-                <small>{topSourceShare}% of source sessions</small>
-              ) : null}
-            </article>
-          </div>
+          <OverviewMetrics summary={summary} />
 
           {leadingImpact ? (
             <p className="journey-insight">

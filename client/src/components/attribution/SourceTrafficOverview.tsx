@@ -1,113 +1,188 @@
-import type { SourceTrafficChannel, SourceTrafficReportResponse } from "../../types";
-import { formatCompact, formatNumber, formatPercent } from "../../utils/format";
+import type { SourceChannelGroup, SourceTrafficReportResponse, SourceTrafficRow } from "../../types";
+import { usePagination } from "../../hooks/usePagination";
+import { formatNumber, formatPercent } from "../../utils/format";
 
 type SourceTrafficOverviewProps = {
   data: SourceTrafficReportResponse;
 };
 
-const CHANNEL_COLORS: Record<string, string> = {
-  Organic: "#8fd4cf",
-  CRM: "#22326b",
-  Paid: "#3f6df0",
-  Other: "#c9d1da"
-};
+const PAGE_SIZE = 6;
 
 function channelColor(label: string): string {
-  return CHANNEL_COLORS[label] ?? "#c9d1da";
+  const key = label.toLowerCase();
+  if (key.includes("organic")) {
+    return "#2bb8c9";
+  }
+  if (key.includes("paid")) {
+    return "#3b6cff";
+  }
+  if (key.includes("owned") || key.includes("referral") || key.includes("crm")) {
+    return "#1b2a4a";
+  }
+  return "#98a2b0";
 }
 
-// Truncate text to a maximum length and add ellipsis
-function truncateText(text: string, maxLength: number): string {
-  if (text.length <= maxLength) return text;
-  return text.slice(0, maxLength) + "...";
+function sourceLabel(row: SourceTrafficRow): string {
+  if (row.source && row.medium) {
+    return `${row.source}_${row.medium}`.replace(/\s+/g, "_");
+  }
+  return row.label || row.source || "(direct)";
+}
+
+function finiteNumber(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function ChangePill({ value }: { value: number | null | undefined }) {
+  const change = finiteNumber(value);
+  if (change == null) {
+    return <span className="source-missing">—</span>;
+  }
+
+  const direction = change > 0 ? "up" : change < 0 ? "down" : "flat";
+  const text = `${change > 0 ? "+" : ""}${change.toFixed(1)}%`;
+  return <span className={`page-impact-change ${direction}`}>{text}</span>;
 }
 
 export function SourceTrafficOverview({ data }: SourceTrafficOverviewProps) {
-  const averageBounce =
-    data.rows.length > 0 ? data.rows.reduce((sum, row) => sum + row.bounceRate, 0) / data.rows.length : 0;
-  const averageEngagement =
-    data.rows.length > 0 ? data.rows.reduce((sum, row) => sum + row.engagementRate, 0) / data.rows.length : 0;
+  const pagination = usePagination(data.rows, PAGE_SIZE);
+  const groups = channelGroupsFor(data);
+  const sessionTotal = finiteNumber(data.totalGoalBoundSessions) ?? groupTotal(groups);
+  const reportedTotal = data.totalSources && data.totalSources > 0 ? data.totalSources : data.rows.length;
+  const rangeEnd = data.rows.length === 0 ? 0 : Math.min(pagination.endIndex, reportedTotal);
+  const showingAll = data.rows.length > 0 && pagination.itemsPerPage >= data.rows.length;
 
   return (
-    <section className="card table-card entry-points-card">
+    <section className="card table-card entry-points-card source-traffic-card" id="source-traffic">
+      <div className="source-traffic-header">
+        <div>
+          <h2>Source traffic overview</h2>
+          <p>Which channels send goal-bound sessions, and how well each one converts.</p>
+        </div>
+        <button
+          type="button"
+          className="overview-export"
+          onClick={() => pagination.handleItemsPerPageChange(showingAll ? PAGE_SIZE : Math.max(data.rows.length, PAGE_SIZE))}
+          disabled={data.rows.length <= PAGE_SIZE}
+        >
+          {showingAll && data.rows.length > PAGE_SIZE ? "Show less" : "View all sources"}
+        </button>
+      </div>
+
       <div className="source-traffic-layout">
         <aside className="source-traffic-summary">
-          <ChannelDonut channels={data.channels} totalUsers={data.totalUsers} />
-          <div className="source-channels">
-            {data.channels.map((channel) => (
-              <div key={channel.label} className="source-channel-row">
-                <span className="source-channel-head">
-                  <span className="source-channel-dot" style={{ background: channelColor(channel.label) }} />
-                  <span>{channel.label}</span>
-                  <strong>{formatPercent(channel.percentage)}</strong>
-                </span>
-                <div className="entry-source-bar-wrap">
-                  <span
-                    className="entry-source-bar"
-                    style={{ width: `${Math.min(100, channel.percentage)}%`, background: channelColor(channel.label) }}
-                  />
-                </div>
+          <ChannelDonut groups={groups} totalSessions={sessionTotal} />
+          <div className="source-channel-legend">
+            {groups.map((channel) => (
+              <div key={channel.label} className="source-channel-legend-row">
+                <span className="source-channel-dot" style={{ background: channelColor(channel.label) }} />
+                <span>{channel.label}</span>
+                <strong>{formatPercent(channel.percentage)}</strong>
               </div>
             ))}
           </div>
         </aside>
 
         <div className="table-scroll entry-points-table-wrap">
-          <table className="entry-points-table">
+          <table className="source-traffic-table">
             <thead>
               <tr>
                 <th>Source</th>
-                <th>Unique View</th>
                 <th>Sessions</th>
-                <th>Bounce Rate</th>
-                <th>Engagement Rate</th>
+                <th>Goal-bound sessions</th>
+                <th>Bounce rate</th>
+                <th>Engagement rate</th>
+                <th>Conversions</th>
+                <th>vs prior</th>
               </tr>
             </thead>
             <tbody>
               {data.rows.length === 0 ? (
                 <tr>
-                  <td colSpan={5}>No traffic sources found for the selected date range.</td>
+                  <td colSpan={7}>No traffic sources found for the selected date range.</td>
                 </tr>
               ) : (
-                data.rows.map((row) => (
-                  <tr key={`${row.rank}-${row.label}`}>
-                    <td className="entry-page-name" title={row.label}>
-                      {truncateText(row.label, 45)}
-                    </td>
-                    <td>{formatNumber(row.uniqueViews)}</td>
-                    <td>{formatNumber(row.sessions)}</td>
-                    <td>
-                      <span className={row.bounceRate > averageBounce ? "cvr-low" : "cvr-high"}>
-                        {formatPercent(row.bounceRate)}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={row.engagementRate >= averageEngagement ? "cvr-high" : "cvr-low"}>
-                        {formatPercent(row.engagementRate)}
-                      </span>
-                    </td>
-                  </tr>
-                ))
+                pagination.paginatedData.map((row) => {
+                  const goalBound = finiteNumber(row.goalBoundSessions);
+                  const conversions = finiteNumber(row.conversions);
+
+                  return (
+                    <tr key={`${row.rank}-${row.label}`}>
+                      <td className="source-name" title={row.label}>
+                        <span className="source-channel-dot" style={{ background: channelColor(row.channel || row.medium || "") }} />
+                        <span>{sourceLabel(row)}</span>
+                      </td>
+                      <td>{formatNumber(row.sessions)}</td>
+                      <td>{goalBound == null ? <span className="source-missing">—</span> : formatNumber(goalBound)}</td>
+                      <td>{formatPercent(row.bounceRate)}</td>
+                      <td>{formatPercent(row.engagementRate)}</td>
+                      <td>{conversions == null ? <span className="source-missing">—</span> : formatNumber(conversions)}</td>
+                      <td>
+                        <ChangePill value={row.conversionChangePercent} />
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div className="source-traffic-footer">
+        <p>Source: GA4 via BigQuery</p>
+        <div className="source-traffic-pager">
+          <span>{data.rows.length === 0 ? "0 of 0" : `${pagination.startIndex}–${rangeEnd} of ${formatNumber(reportedTotal)}`}</span>
+          <button type="button" onClick={pagination.handlePrevious} disabled={pagination.currentPage <= 1} aria-label="Previous sources">
+            ‹
+          </button>
+          <button
+            type="button"
+            onClick={pagination.handleNext}
+            disabled={pagination.currentPage >= pagination.totalPages}
+            aria-label="Next sources"
+          >
+            ›
+          </button>
         </div>
       </div>
     </section>
   );
 }
 
-function ChannelDonut({ channels, totalUsers }: { channels: SourceTrafficChannel[]; totalUsers: number }) {
+function channelGroupsFor(data: SourceTrafficReportResponse): SourceChannelGroup[] {
+  if (data.channelGroups && data.channelGroups.length > 0) {
+    return data.channelGroups;
+  }
+
+  return data.channels.map((channel) => ({
+    label: channel.label,
+    percentage: channel.percentage,
+    sessions: channel.sessions
+  }));
+}
+
+function groupTotal(groups: SourceChannelGroup[]): number {
+  return groups.reduce((sum, group) => {
+    const value = finiteNumber(group.goalBoundSessions) ?? finiteNumber(group.sessions) ?? 0;
+    return sum + value;
+  }, 0);
+}
+
+function groupWeight(group: SourceChannelGroup): number {
+  return finiteNumber(group.goalBoundSessions) ?? finiteNumber(group.sessions) ?? finiteNumber(group.percentage) ?? 0;
+}
+
+function ChannelDonut({ groups, totalSessions }: { groups: SourceChannelGroup[]; totalSessions: number }) {
   const size = 168;
-  const strokeWidth = 26;
+  const strokeWidth = 22;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-
-  const total = channels.reduce((sum, channel) => sum + channel.sessions, 0);
+  const total = groups.reduce((sum, group) => sum + groupWeight(group), 0);
 
   let offset = 0;
-  const segments = channels.map((channel) => {
-    const fraction = total > 0 ? channel.sessions / total : 0;
+  const segments = groups.map((channel) => {
+    const fraction = total > 0 ? groupWeight(channel) / total : 0;
     const length = fraction * circumference;
     const segment = {
       label: channel.label,
@@ -121,15 +196,8 @@ function ChannelDonut({ channels, totalUsers }: { channels: SourceTrafficChannel
 
   return (
     <div className="source-donut">
-      <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Traffic by channel">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="#eef1f5"
-          strokeWidth={strokeWidth}
-        />
+      <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Goal-bound sessions by channel">
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#eef1f5" strokeWidth={strokeWidth} />
         {segments.map((segment) => (
           <circle
             key={segment.label}
@@ -141,13 +209,14 @@ function ChannelDonut({ channels, totalUsers }: { channels: SourceTrafficChannel
             strokeWidth={strokeWidth}
             strokeDasharray={segment.dashArray}
             strokeDashoffset={segment.dashOffset}
+            strokeLinecap="butt"
             transform={`rotate(-90 ${size / 2} ${size / 2})`}
           />
         ))}
       </svg>
       <div className="source-donut-center">
-        <strong>{formatCompact(totalUsers)}</strong>
-        <span>Total Users</span>
+        <strong>{formatNumber(totalSessions)}</strong>
+        <span>goal-bound sessions</span>
       </div>
     </div>
   );

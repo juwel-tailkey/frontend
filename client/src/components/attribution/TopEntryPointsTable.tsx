@@ -1,46 +1,56 @@
-import type { EntryPointRow, EntryPointsReportResponse } from "../../types";
-import { formatNumber, formatPercent } from "../../utils/format";
+import type { EntryPointRow, EntryPointSource, EntryPointsReportResponse } from "../../types";
+import { formatNumber } from "../../utils/format";
 import { usePagination } from "../../hooks/usePagination";
-import { TablePaginationTop, TablePaginationBottom } from "../ui/TablePagination";
 
 type TopEntryPointsTableProps = {
   data: EntryPointsReportResponse;
 };
 
-// Truncate text to a maximum length and add ellipsis
-function truncateText(text: string, maxLength: number): string {
-  if (text.length <= maxLength) return text;
-  return text.slice(0, maxLength) + "...";
+const PAGE_SIZE = 6;
+
+function finiteNumber(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function sourceName(source: EntryPointSource): string {
+  return source.source || source.label;
 }
 
 export function TopEntryPointsTable({ data }: TopEntryPointsTableProps) {
-  const pagination = usePagination(data.rows);
-
-  const averageCvr =
-    data.rows.length > 0 ? data.rows.reduce((sum, row) => sum + row.cvrToGoal, 0) / data.rows.length : 0;
+  const pagination = usePagination(data.rows, PAGE_SIZE);
+  const reportedTotal = data.totalPages && data.totalPages > 0 ? data.totalPages : data.rows.length;
+  const rangeEnd = data.rows.length === 0 ? 0 : Math.min(pagination.endIndex, reportedTotal);
+  const showingAll = data.rows.length > 0 && pagination.itemsPerPage >= data.rows.length;
+  const maxCvr = data.rows.reduce((max, row) => Math.max(max, finiteNumber(row.cvrToGoal) ?? 0), 0);
 
   return (
-    <section className="card table-card entry-points-card">
-      <TablePaginationTop
-        itemsPerPage={pagination.itemsPerPage}
-        onItemsPerPageChange={pagination.handleItemsPerPageChange}
-        startIndex={pagination.startIndex}
-        endIndex={pagination.endIndex}
-        totalItems={pagination.totalItems}
-        itemsPerPageOptions={pagination.ITEMS_PER_PAGE_OPTIONS}
-      />
+    <section className="card table-card entry-points-card source-traffic-card">
+      <div className="source-traffic-header">
+        <div>
+          <h2>Top entry points to conversion</h2>
+          <p>Landing pages where goal-bound sessions begin, ranked by sessions.</p>
+        </div>
+        <button
+          type="button"
+          className="overview-export"
+          onClick={() => pagination.handleItemsPerPageChange(showingAll ? PAGE_SIZE : Math.max(data.rows.length, PAGE_SIZE))}
+          disabled={data.rows.length <= PAGE_SIZE}
+        >
+          {showingAll && data.rows.length > PAGE_SIZE ? "Show less" : "View all pages"}
+        </button>
+      </div>
 
-      <div className="table-scroll entry-points-table-wrap">
-        <table className="entry-points-table">
+      <div className="table-scroll entry-points-table-wrap perf-table-wrap">
+        <table className="source-traffic-table perf-points-table">
           <thead>
             <tr>
-              <th>Rank</th>
-              <th>Page Name</th>
-              <th>Unique View</th>
+              <th>#</th>
+              <th>Landing page</th>
               <th>Sessions</th>
-              <th>Top Source</th>
-              <th>Traffic Vs. Prior Period</th>
-              <th>CVR to Goal</th>
+              <th>Goal-bound</th>
+              <th className="perf-source-head">Top source</th>
+              <th>Traffic vs prior</th>
+              <th className="perf-meter-head">CVR to goal</th>
             </tr>
           </thead>
           <tbody>
@@ -51,22 +61,26 @@ export function TopEntryPointsTable({ data }: TopEntryPointsTableProps) {
             ) : (
               pagination.paginatedData.map((row) => (
                 <tr key={`${row.rank}-${row.pageName}`}>
-                  <td>{row.rank}</td>
-                  <td className="entry-page-name" title={row.pageName}>
-                    {truncateText(row.pageName, 50)}
+                  <td className="perf-rank">{row.rank}</td>
+                  <td className="perf-page" title={row.pageName}>
+                    {row.pageName}
                   </td>
-                  <td>{formatNumber(row.uniqueViews)}</td>
                   <td>{formatNumber(row.sessions)}</td>
                   <td>
-                    <TopSourcesCell sources={row.topSources} />
+                    {finiteNumber(row.goalBoundSessions) == null ? (
+                      <span className="source-missing">—</span>
+                    ) : (
+                      formatNumber(row.goalBoundSessions ?? 0)
+                    )}
+                  </td>
+                  <td className="perf-source-cell">
+                    <SourcePills sources={row.topSources} />
                   </td>
                   <td>
-                    <TrafficChange value={row.trafficChangePercent} />
+                    <PercentPill value={row.trafficChangePercent} />
                   </td>
-                  <td>
-                    <span className={row.cvrToGoal >= averageCvr ? "cvr-high" : "cvr-low"}>
-                      {formatPercent(row.cvrToGoal)}
-                    </span>
+                  <td className="perf-meter-cell">
+                    <RateMeter value={finiteNumber(row.cvrToGoal) ?? 0} max={maxCvr} tone="teal" />
                   </td>
                 </tr>
               ))
@@ -75,64 +89,62 @@ export function TopEntryPointsTable({ data }: TopEntryPointsTableProps) {
         </table>
       </div>
 
-      {data.rows.length > 0 && (
-        <TablePaginationBottom
-          currentPage={pagination.currentPage}
-          totalPages={pagination.totalPages}
-          onPrevious={pagination.handlePrevious}
-          onNext={pagination.handleNext}
-        />
-      )}
+      <div className="source-traffic-footer">
+        <p>Source: GA4 via BigQuery</p>
+        <div className="source-traffic-pager">
+          <span>{data.rows.length === 0 ? "0 of 0" : `${pagination.startIndex}–${rangeEnd} of ${formatNumber(reportedTotal)}`}</span>
+          <button type="button" onClick={pagination.handlePrevious} disabled={pagination.currentPage <= 1} aria-label="Previous pages">
+            ‹
+          </button>
+          <button
+            type="button"
+            onClick={pagination.handleNext}
+            disabled={pagination.currentPage >= pagination.totalPages || pagination.totalPages === 0}
+            aria-label="Next pages"
+          >
+            ›
+          </button>
+        </div>
+      </div>
     </section>
   );
 }
 
-function TopSourcesCell({ sources }: { sources: EntryPointRow["topSources"] }) {
+function SourcePills({ sources }: { sources: EntryPointRow["topSources"] }) {
   if (sources.length === 0) {
-    return <span className="entry-source-empty">—</span>;
+    return <span className="source-missing">—</span>;
   }
 
-  // Show only top 3 sources
-  const displayedSources = sources.slice(0, 3);
-  const hasMoreSources = sources.length > 3;
-
-  // Create tooltip text with all sources if there are more than 3
-  const tooltipText = hasMoreSources
-    ? sources.map(s => `${s.label}: ${formatPercent(s.percentage)}`).join('\n')
-    : '';
+  const extra = sources.length - 1;
 
   return (
-    <div className="entry-sources" title={tooltipText || undefined}>
-      {displayedSources.map((source) => (
-        <div key={source.label} className="entry-source-row">
-          <span className="entry-source-label">{source.label}</span>
-          <div className="entry-source-bar-wrap">
-            <span className="entry-source-bar" style={{ width: `${Math.min(100, source.percentage)}%` }} />
-          </div>
-          <span className="entry-source-pct">{formatPercent(source.percentage)}</span>
-        </div>
-      ))}
-      {hasMoreSources && (
-        <div className="entry-source-more">
-          + {sources.length - 3} more source{sources.length - 3 > 1 ? 's' : ''}
-        </div>
-      )}
-    </div>
+    <span className="perf-source-pills">
+      <span className="perf-source-pill">{sourceName(sources[0])}</span>
+      {extra > 0 ? <span className="perf-source-more">+ {extra} more</span> : null}
+    </span>
   );
 }
 
-function TrafficChange({ value }: { value: number | null }) {
-  if (value === null) {
-    return <span className="trend-neutral">— N/A</span>;
+function PercentPill({ value }: { value: number | null }) {
+  const change = finiteNumber(value);
+  if (change == null) {
+    return <span className="source-missing">—</span>;
   }
 
-  if (value > 0) {
-    return <span className="trend-up">▲ + {formatPercent(value)}</span>;
-  }
+  const direction = change > 0 ? "up" : change < 0 ? "down" : "flat";
+  const text = `${change > 0 ? "+" : ""}${change.toFixed(1)}%`;
+  return <span className={`page-impact-change ${direction}`}>{text}</span>;
+}
 
-  if (value < 0) {
-    return <span className="trend-down">▼ - {formatPercent(Math.abs(value))}</span>;
-  }
+function RateMeter({ value, max, tone }: { value: number; max: number; tone: "teal" | "navy" }) {
+  const width = max > 0 ? Math.min(100, (value / max) * 100) : 0;
 
-  return <span className="trend-neutral">— {formatPercent(0)}</span>;
+  return (
+    <span className={`perf-meter is-${tone}`}>
+      <span className="perf-meter-track">
+        <span style={{ width: `${width}%` }} />
+      </span>
+      <span className="perf-meter-value">{value.toFixed(value % 1 === 0 ? 0 : 1)}%</span>
+    </span>
+  );
 }

@@ -6,65 +6,121 @@ import { fetchSegments } from "../api/segments";
 import { SourceTrafficOverview } from "../components/attribution/SourceTrafficOverview";
 import { TopEntryPointsTable } from "../components/attribution/TopEntryPointsTable";
 import { TopExitPointsTable } from "../components/attribution/TopExitPointsTable";
+import { OverviewMetrics } from "../components/dashboard/OverviewMetrics";
 import { CardLoader } from "../components/ui/CardLoader";
+import { FilterDropdown } from "../components/ui/FilterDropdown";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { useActiveProject } from "../context/ActiveProjectContext";
 import { useDateRange } from "../context/DateRangeContext";
+import { useDashboardSummary } from "../hooks/useDashboardSummary";
 import type {
-  EntryPointRankBy,
   EntryPointsReportResponse,
-  ExitPointRankBy,
   ExitPointsReportResponse,
   SegmentRecord,
-  SourceTrafficRankBy,
-  SourceTrafficReportResponse
+  SourceTrafficReportResponse,
+  SourceTrafficRow
 } from "../types";
+import { formatNumber } from "../utils/format";
+import { formatDateRangeLabel, getDefaultDateRange, type DateRange } from "../utils/dateRange";
 
 function toSegmentId(value: string): number | null {
   return value ? Number(value) : null;
 }
 
-const SOURCE_RANK_BY_OPTIONS: Array<{ value: SourceTrafficRankBy; label: string }> = [
-  { value: "unique_views", label: "Unique Views" },
-  { value: "sessions", label: "Sessions" },
-  { value: "bounce_rate", label: "Bounce Rate" },
-  { value: "engagement_rate", label: "Engagement Rate" }
-];
+function formatUpdated(value: Date): string {
+  const formatted = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "UTC"
+  }).format(value);
 
-const ENTRY_RANK_BY_OPTIONS: Array<{ value: EntryPointRankBy; label: string }> = [
-  { value: "unique_views", label: "Unique Views" },
-  { value: "sessions", label: "Sessions" },
-  { value: "cvr_to_goal", label: "CVR to Goal" }
-];
+  return `${formatted} UTC`;
+}
 
-const EXIT_RANK_BY_OPTIONS: Array<{ value: ExitPointRankBy; label: string }> = [
-  { value: "unique_views", label: "Unique Views" },
-  { value: "sessions", label: "Sessions" },
-  { value: "exit_rate", label: "Exit Rate" }
-];
+function formatChipRange(range: DateRange): string {
+  const start = new Date(`${range.start}T00:00:00`);
+  const end = new Date(`${range.end}T00:00:00`);
+  const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+
+  if (!sameMonth) {
+    return formatDateRangeLabel(range);
+  }
+
+  const monthYear = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric" }).format(end);
+  return `${start.getDate()} – ${end.getDate()} ${monthYear}`;
+}
+
+function csvCell(value: unknown): string {
+  const text = value == null ? "" : String(value);
+  if (/[",\n]/.test(text)) {
+    return `"${text.replaceAll('"', '""')}"`;
+  }
+  return text;
+}
+
+function downloadCsv(filename: string, sections: Array<{ title: string; rows: unknown[][] }>): void {
+  const lines = sections.flatMap((section) => [section.title, ...section.rows.map((row) => row.map(csvCell).join(",")), ""]);
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function finiteNumber(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function sumOptional(rows: SourceTrafficRow[], read: (row: SourceTrafficRow) => number | null | undefined): number | null {
+  let total = 0;
+  let found = false;
+  for (const row of rows) {
+    const value = finiteNumber(read(row));
+    if (value == null) {
+      continue;
+    }
+    total += value;
+    found = true;
+  }
+  return found ? total : null;
+}
+
+function sourceKey(row: SourceTrafficRow): string {
+  if (row.source && row.medium) {
+    return `${row.source}_${row.medium}`.replace(/\s+/g, "_");
+  }
+  return row.label || row.source || "(direct)";
+}
 
 export function PerformanceDataPage() {
   const { activeProject, loading: activeProjectLoading } = useActiveProject();
   const { dateRange, setDateRange } = useDateRange();
+  const summary = useDashboardSummary(
+    activeProject?.id ?? null,
+    dateRange,
+    !activeProjectLoading && Boolean(activeProject?.isConnected && activeProject?.goal)
+  );
 
   const [activeSegments, setActiveSegments] = useState<SegmentRecord[]>([]);
+  const [segmentId, setSegmentId] = useState("");
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const [sourceRankBy, setSourceRankBy] = useState<SourceTrafficRankBy>("unique_views");
-  const [sourceSegmentId, setSourceSegmentId] = useState("");
   const [sourceReport, setSourceReport] = useState<SourceTrafficReportResponse | null>(null);
   const [sourceLoading, setSourceLoading] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [sourceProgressMessage, setSourceProgressMessage] = useState<string | null>(null);
 
-  const [entryRankBy, setEntryRankBy] = useState<EntryPointRankBy>("unique_views");
-  const [entrySegmentId, setEntrySegmentId] = useState("");
   const [entryReport, setEntryReport] = useState<EntryPointsReportResponse | null>(null);
   const [entryLoading, setEntryLoading] = useState(false);
   const [entryError, setEntryError] = useState<string | null>(null);
   const [entryProgressMessage, setEntryProgressMessage] = useState<string | null>(null);
 
-  const [exitRankBy, setExitRankBy] = useState<ExitPointRankBy>("unique_views");
-  const [exitSegmentId, setExitSegmentId] = useState("");
   const [exitReport, setExitReport] = useState<ExitPointsReportResponse | null>(null);
   const [exitLoading, setExitLoading] = useState(false);
   const [exitError, setExitError] = useState<string | null>(null);
@@ -123,8 +179,8 @@ export function PerformanceDataPage() {
       {
         start: dateRange.start,
         end: dateRange.end,
-        rankBy: sourceRankBy,
-        segmentId: toSegmentId(sourceSegmentId)
+        rankBy: "unique_views",
+        segmentId: toSegmentId(segmentId)
       },
       {
         signal: controller.signal,
@@ -142,6 +198,7 @@ export function PerformanceDataPage() {
       .then((data) => {
         if (isMounted) {
           setSourceReport(data);
+          setLastUpdated(new Date());
         }
       })
       .catch((requestError: unknown) => {
@@ -161,7 +218,7 @@ export function PerformanceDataPage() {
       isMounted = false;
       controller.abort();
     };
-  }, [reportsEnabled, activeProjectLoading, activeProject?.id, dateRange, sourceRankBy, sourceSegmentId]);
+  }, [reportsEnabled, activeProjectLoading, activeProject?.id, dateRange, segmentId]);
 
   useEffect(() => {
     if (activeProjectLoading) {
@@ -189,8 +246,8 @@ export function PerformanceDataPage() {
       {
         start: dateRange.start,
         end: dateRange.end,
-        rankBy: entryRankBy,
-        segmentId: toSegmentId(entrySegmentId)
+        rankBy: "sessions",
+        segmentId: toSegmentId(segmentId)
       },
       {
         signal: controller.signal,
@@ -208,6 +265,7 @@ export function PerformanceDataPage() {
       .then((data) => {
         if (isMounted) {
           setEntryReport(data);
+          setLastUpdated(new Date());
         }
       })
       .catch((requestError: unknown) => {
@@ -227,7 +285,7 @@ export function PerformanceDataPage() {
       isMounted = false;
       controller.abort();
     };
-  }, [reportsEnabled, activeProjectLoading, activeProject?.id, dateRange, entryRankBy, entrySegmentId]);
+  }, [reportsEnabled, activeProjectLoading, activeProject?.id, dateRange, segmentId]);
 
   useEffect(() => {
     if (activeProjectLoading) {
@@ -255,8 +313,7 @@ export function PerformanceDataPage() {
       {
         start: dateRange.start,
         end: dateRange.end,
-        rankBy: exitRankBy,
-        segmentId: toSegmentId(exitSegmentId)
+        segmentId: toSegmentId(segmentId)
       },
       {
         signal: controller.signal,
@@ -274,6 +331,7 @@ export function PerformanceDataPage() {
       .then((data) => {
         if (isMounted) {
           setExitReport(data);
+          setLastUpdated(new Date());
         }
       })
       .catch((requestError: unknown) => {
@@ -293,7 +351,7 @@ export function PerformanceDataPage() {
       isMounted = false;
       controller.abort();
     };
-  }, [reportsEnabled, activeProjectLoading, activeProject?.id, dateRange, exitRankBy, exitSegmentId]);
+  }, [reportsEnabled, activeProjectLoading, activeProject?.id, dateRange, segmentId]);
 
   if (activeProjectLoading) {
     return (
@@ -342,54 +400,168 @@ export function PerformanceDataPage() {
     );
   }
 
+  const sessionTotal = sourceReport
+    ? finiteNumber(sourceReport.totalGoalBoundSessions) ?? sumOptional(sourceReport.rows, (row) => row.goalBoundSessions)
+    : null;
+  const topSource = sourceReport?.rows.length
+    ? sourceReport.rows.reduce((best, row) => (row.sessions > best.sessions ? row : best))
+    : null;
+  const topSourceCount = topSource ? (finiteNumber(topSource.goalBoundSessions) ?? topSource.sessions) : null;
+  const topSourceShare =
+    topSourceCount != null && sessionTotal != null && sessionTotal > 0 ? Math.round((topSourceCount / sessionTotal) * 100) : null;
+  const canExport = Boolean(sourceReport || entryReport || exitReport);
+
+  function resetFilters() {
+    setDateRange(getDefaultDateRange());
+    setSegmentId("");
+  }
+
+  function exportReports() {
+    const sections: Array<{ title: string; rows: unknown[][] }> = [];
+
+    if (sourceReport) {
+      sections.push({
+        title: "Source traffic overview",
+        rows: [
+          ["Source", "Sessions", "Goal-bound sessions", "Bounce rate", "Engagement rate", "Conversions", "vs prior"],
+          ...sourceReport.rows.map((row) => [
+            row.label,
+            row.sessions,
+            row.goalBoundSessions,
+            row.bounceRate,
+            row.engagementRate,
+            row.conversions,
+            row.conversionChangePercent
+          ])
+        ]
+      });
+    }
+
+    if (entryReport) {
+      sections.push({
+        title: "Top entry points",
+        rows: [
+          ["Rank", "Landing page", "Sessions", "Goal-bound", "Top source", "Traffic vs prior", "CVR to goal"],
+          ...entryReport.rows.map((row) => [
+            row.rank,
+            row.pageName,
+            row.sessions,
+            row.goalBoundSessions,
+            row.topSources.map((source) => source.source || source.label).join(", "),
+            row.trafficChangePercent,
+            row.cvrToGoal
+          ])
+        ]
+      });
+    }
+
+    if (exitReport) {
+      sections.push({
+        title: "Exit points",
+        rows: [
+          ["Rank", "Page", "Sessions", "Exits", "Exit rate", "Exit rate vs prior", "Top source"],
+          ...exitReport.rows.map((row) => [
+            row.rank,
+            row.pageName,
+            row.sessions,
+            row.exits,
+            row.exitRate,
+            row.exitRateChangePoints,
+            row.topSources[0] ? row.topSources[0].source || row.topSources[0].label : ""
+          ])
+        ]
+      });
+    }
+
+    if (sections.length > 0) {
+      downloadCsv("performance-data.csv", sections);
+    }
+  }
+
+  function showSourceDetail() {
+    document.getElementById("source-traffic")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
     <main className="dashboard-page attribution-page">
-      <header className="dashboard-page-header attribution-report-header">
+      <header className="dashboard-page-header overview-header">
         <div>
+          <p className="overview-crumb">Reports / Performance data</p>
           <h1>Performance data</h1>
-          <p className="attribution-report-description">
-            Entry and exit performance for the conversion path. Period data (Vs. Prior Period), based on data collected
-            in the same period in the preceding year.
+          <p className="overview-subtitle">
+            Where goal-bound sessions come from, where they start, and where they drop off before {activeProject.goal.path}.
           </p>
         </div>
-        <DateRangePicker value={dateRange} onChange={setDateRange} />
+        <div className="journey-header-actions">
+          {lastUpdated ? <span>Last updated {formatUpdated(lastUpdated)}</span> : null}
+          {canExport ? (
+            <button type="button" className="overview-export" onClick={exportReports}>
+              <span aria-hidden>↓</span>
+              Export
+            </button>
+          ) : null}
+        </div>
       </header>
 
-      <p className="attribution-goal-hint performance-goal-hint">
-        Goal: <strong>{activeProject.goal.path}</strong> ({activeProject.goal.type})
-      </p>
+      <div className="overview-filters">
+        <div className="overview-chip">
+          <span className="overview-chip-copy">
+            <span className="overview-chip-label">Goal set</span>
+            <span className="overview-chip-value">{activeProject.goal.path}</span>
+          </span>
+          <span className="overview-chip-chevron" aria-hidden>
+            ▾
+          </span>
+        </div>
+        <div className="overview-chip overview-chip-date">
+          <span className="overview-chip-copy">
+            <span className="overview-chip-label">Date range</span>
+            <DateRangePicker value={dateRange} onChange={setDateRange} formatLabel={formatChipRange} />
+          </span>
+        </div>
+        <div className="overview-chip">
+          <span className="overview-chip-copy">
+            <span className="overview-chip-label">Compare to</span>
+            <span className="overview-chip-value">Previous period</span>
+          </span>
+          <span className="overview-chip-chevron" aria-hidden>
+            ▾
+          </span>
+        </div>
+        <FilterDropdown
+          appearance="chip"
+          label="Segment"
+          value={segmentId}
+          onChange={setSegmentId}
+          options={[
+            { value: "", label: "All users" },
+            ...activeSegments.map((segment) => ({
+              value: String(segment.id),
+              label: segment.name
+            }))
+          ]}
+        />
+        <button type="button" className="overview-reset" onClick={resetFilters}>
+          Reset filters
+        </button>
+      </div>
+
+      <OverviewMetrics summary={summary} />
+
+      {topSource && topSourceShare != null ? (
+        <div className="performance-insight">
+          <strong>Insight</strong>
+          <p>
+            {sourceKey(topSource)} sends the most goal-bound sessions ({formatNumber(topSourceCount ?? 0)}, {topSourceShare}% of
+            this result).
+          </p>
+          <button type="button" onClick={showSourceDetail}>
+            See channel detail →
+          </button>
+        </div>
+      ) : null}
 
       <section className="performance-report-section">
-        <h2>Source Traffic Overview</h2>
-        <p className="attribution-report-description">
-          Traffic sources driving users into paths that lead to the conversion goal. All sessions are scoped to
-          journeys that include at least one step toward the goal.
-        </p>
-
-        <div className="attribution-filters card">
-          <label className="attribution-filter">
-            <span>Rank By</span>
-            <select value={sourceRankBy} onChange={(event) => setSourceRankBy(event.target.value as SourceTrafficRankBy)}>
-              {SOURCE_RANK_BY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="attribution-filter">
-            <span>Segment</span>
-            <select value={sourceSegmentId} onChange={(event) => setSourceSegmentId(event.target.value)}>
-              <option value="">All</option>
-              {activeSegments.map((segment) => (
-                <option key={segment.id} value={segment.id}>
-                  {segment.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
         {sourceLoading && !sourceReport ? (
           <section className="card entry-points-card entry-points-loading">
             <CardLoader
@@ -408,35 +580,6 @@ export function PerformanceDataPage() {
       </section>
 
       <section className="performance-report-section">
-        <h2>Top Entry Points to Conversion</h2>
-        <p className="attribution-report-description">
-          Pages where user sessions begin, ranked by volume and conversion contribution.
-        </p>
-
-        <div className="attribution-filters card">
-          <label className="attribution-filter">
-            <span>Rank By</span>
-            <select value={entryRankBy} onChange={(event) => setEntryRankBy(event.target.value as EntryPointRankBy)}>
-              {ENTRY_RANK_BY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="attribution-filter">
-            <span>Segment</span>
-            <select value={entrySegmentId} onChange={(event) => setEntrySegmentId(event.target.value)}>
-              <option value="">All</option>
-              {activeSegments.map((segment) => (
-                <option key={segment.id} value={segment.id}>
-                  {segment.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
         {entryLoading && !entryReport ? (
           <section className="card entry-points-card entry-points-loading">
             <CardLoader
@@ -455,35 +598,6 @@ export function PerformanceDataPage() {
       </section>
 
       <section className="performance-report-section">
-        <h2>Exit Report From Conversion Path</h2>
-        <p className="attribution-report-description">
-          Pages where users leave without converting, ranked by exit volume.
-        </p>
-
-        <div className="attribution-filters card">
-          <label className="attribution-filter">
-            <span>Rank By</span>
-            <select value={exitRankBy} onChange={(event) => setExitRankBy(event.target.value as ExitPointRankBy)}>
-              {EXIT_RANK_BY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="attribution-filter">
-            <span>Segment</span>
-            <select value={exitSegmentId} onChange={(event) => setExitSegmentId(event.target.value)}>
-              <option value="">All</option>
-              {activeSegments.map((segment) => (
-                <option key={segment.id} value={segment.id}>
-                  {segment.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
         {exitLoading && !exitReport ? (
           <section className="card entry-points-card entry-points-loading">
             <CardLoader

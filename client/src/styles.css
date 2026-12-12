@@ -570,6 +570,42 @@ select {
   margin-top: 8px;
 }
 
+.overview-metric-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.overview-metric-change {
+  border-radius: 999px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  padding: 2px 8px;
+}
+
+.overview-metric-change.up {
+  background: #e7f6ee;
+  color: #1f9d55;
+}
+
+.overview-metric-change.down {
+  background: #fdecec;
+  color: #e11d48;
+}
+
+.overview-metric-change.flat {
+  background: #f3f4f6;
+  color: #6b7684;
+}
+
+.overview-metric-change-label {
+  color: #8b95a1;
+  font-size: 12px;
+}
+
 @media (max-width: 1100px) {
   .overview-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3112,23 +3148,88 @@ small {
   margin: 0 0 8px;
 }
 
+.performance-insight {
+  align-items: center;
+  background: #eef3ff;
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+}
+
+.performance-insight strong {
+  background: #fff;
+  border-radius: 999px;
+  color: #3b6cff;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+}
+
+.performance-insight p {
+  color: #3d4a5c;
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.performance-insight button {
+  background: transparent;
+  border: 0;
+  color: #3b6cff;
+  cursor: pointer;
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 4px 2px;
+}
+
+.source-traffic-card {
+  padding: 0;
+}
+
+.source-traffic-header {
+  align-items: flex-start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 20px 22px 0;
+}
+
+.source-traffic-header h2 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0 0 4px;
+  text-transform: none;
+}
+
+.source-traffic-header p {
+  color: #8b95a1;
+  font-size: 14px;
+  margin: 0;
+}
+
 .source-traffic-layout {
-  align-items: start;
+  align-items: center;
   display: grid;
   gap: 28px;
-  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
-  padding: 22px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  padding: 18px 22px 8px;
 }
 
 .source-traffic-summary {
   display: grid;
   gap: 18px;
+  justify-items: center;
 }
 
 .source-donut {
   position: relative;
   width: 168px;
-  margin: 0 auto;
 }
 
 .source-donut svg {
@@ -3148,13 +3249,37 @@ small {
 }
 
 .source-donut-center strong {
-  color: #2d3947;
-  font-size: 20px;
+  color: #1f2933;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 .source-donut-center span {
-  color: #7b8794;
-  font-size: 12px;
+  color: #8b95a1;
+  font-size: 11px;
+  line-height: 1.3;
+  max-width: 90px;
+}
+
+.source-channel-legend {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.source-channel-legend-row {
+  align-items: center;
+  color: #5f6b78;
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+}
+
+.source-channel-legend-row strong {
+  color: #1f2933;
+  font-weight: 600;
+  margin-left: auto;
 }
 
 .source-channels {
@@ -3192,14 +3317,171 @@ small {
   }
 }
 
-/* Source Traffic Overview table specific adjustments */
-.source-traffic-layout .entry-points-table-wrap {
-  overflow-x: visible;
+.source-traffic-table {
+  border-collapse: collapse;
+  min-width: 720px;
+  width: 100%;
 }
 
-.source-traffic-layout .entry-points-table {
-  min-width: auto;
-  width: 100%;
+.source-traffic-table th {
+  color: #9aa4af;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 10px 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.source-traffic-table td {
+  border-top: 1px solid #eef1f4;
+  color: #1f2933;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding: 14px 12px;
+  text-align: right;
+}
+
+.source-traffic-table th:first-child,
+.source-traffic-table td:first-child {
+  text-align: left;
+}
+
+.source-name {
+  align-items: center;
+  display: flex;
+  font-weight: 650;
+  gap: 8px;
+}
+
+.source-name span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-missing {
+  color: #9aa4af;
+}
+
+.source-traffic-footer {
+  align-items: center;
+  color: #9aa4af;
+  display: flex;
+  font-size: 12px;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 12px 22px 16px;
+}
+
+.source-traffic-footer p {
+  margin: 0;
+}
+
+.source-traffic-pager {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.source-traffic-pager button {
+  background: #fff;
+  border: 1px solid #d5dde5;
+  border-radius: 8px;
+  cursor: pointer;
+  height: 28px;
+  width: 28px;
+}
+
+.source-traffic-pager button:disabled {
+  color: #c5ced6;
+  cursor: not-allowed;
+}
+
+.perf-table-wrap {
+  padding: 8px 8px 0;
+}
+
+.perf-points-table th:nth-child(1),
+.perf-points-table td.perf-rank {
+  color: #9aa4af;
+  text-align: left;
+  width: 36px;
+}
+
+.perf-points-table th:nth-child(2),
+.perf-points-table td.perf-page,
+.perf-points-table th.perf-source-head,
+.perf-points-table td.perf-source-cell,
+.perf-points-table th.perf-meter-head,
+.perf-points-table td.perf-meter-cell {
+  text-align: left;
+}
+
+.perf-page {
+  font-weight: 650;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.perf-source-pills {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.perf-source-pill {
+  background: #f3f5f7;
+  border-radius: 999px;
+  color: #4b5563;
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+}
+
+.perf-source-more {
+  color: #9aa4af;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.perf-meter {
+  align-items: center;
+  display: inline-flex;
+  gap: 10px;
+  justify-content: flex-end;
+  min-width: 120px;
+}
+
+.perf-meter-track {
+  background: #eef1f4;
+  border-radius: 999px;
+  display: inline-block;
+  height: 6px;
+  overflow: hidden;
+  width: 72px;
+}
+
+.perf-meter-track span {
+  background: #1aa6b8;
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+
+.perf-meter.is-navy .perf-meter-track span {
+  background: #1b2a4a;
+}
+
+.perf-meter-value {
+  color: #5f6b78;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+  text-align: right;
 }
 
 .entry-points-card {
