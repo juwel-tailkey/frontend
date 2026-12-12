@@ -546,7 +546,7 @@ export function PerformanceDataPage() {
         </button>
       </div>
 
-      <OverviewMetrics summary={summary} />
+      <OverviewMetrics summary={summary} variant="performance" />
 
       {topSource && topSourceShare != null ? (
         <div className="performance-insight">

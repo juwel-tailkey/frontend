@@ -518,7 +518,7 @@ export function DashboardPage() {
             </button>
           </div>
 
-          <OverviewMetrics summary={summary} />
+          <OverviewMetrics summary={summary} variant="journey" />
 
           {leadingImpact ? (
             <p className="journey-insight">
