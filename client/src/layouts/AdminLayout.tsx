@@ -110,6 +110,24 @@ function ProductOutlet() {
   return <Outlet />;
 }
 
+function remainingTrialDays(trialEndsAt: string | null, daysLeft: number | null): number | null {
+  if (typeof daysLeft === "number") {
+    return daysLeft;
+  }
+
+  if (!trialEndsAt) {
+    return null;
+  }
+
+  const remainingMs = new Date(trialEndsAt).getTime() - Date.now();
+
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return 0;
+  }
+
+  return Math.ceil(remainingMs / 86_400_000);
+}
+
 function TrialCard() {
   const { status } = useBillingStatus();
   const navigate = useNavigate();
@@ -118,6 +136,7 @@ function TrialCard() {
     return null;
   }
 
+  const daysLeft = remainingTrialDays(status.trialEndsAt, status.daysLeft);
   let title = "Get more with Premium";
   let body = "Upgrade for unlimited access.";
   let action = "Upgrade";
@@ -136,10 +155,10 @@ function TrialCard() {
     title = status.planName || "Platform fee";
     body = status.planInterval === "year" ? "Yearly plan" : status.planInterval === "month" ? "Monthly plan" : "Current plan";
     action = "Manage billing";
-  } else if (status.access && status.daysLeft !== null) {
-    const noun = status.daysLeft === 1 ? "day" : "days";
-    const verb = status.daysLeft === 1 ? "is" : "are";
-    body = `There ${verb} ${status.daysLeft} ${noun} left in your trial. Upgrade for unlimited access.`;
+  } else if (status.status === "trialing" && daysLeft !== null && daysLeft > 0) {
+    const noun = daysLeft === 1 ? "day" : "days";
+    const verb = daysLeft === 1 ? "is" : "are";
+    body = `There ${verb} ${daysLeft} ${noun} left in your trial. Upgrade for unlimited access.`;
   } else {
     title = "Trial ended";
     body = "Your trial has ended. Upgrade to continue.";
