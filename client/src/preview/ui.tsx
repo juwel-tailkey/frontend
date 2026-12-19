@@ -232,7 +232,16 @@ export function ChangeChip({ value, suffix = "%", digits = 1, lowerIsBetter }: K
   );
 }
 
-export function Insight({ children }: { children: ReactNode }) {
+export function Insight({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  if (action) {
+    return (
+      <div className="journey-insight tkp-insight-row">
+        <strong>Insight</strong>
+        <p>{children}</p>
+        <span className="tkp-insight-action">{action}</span>
+      </div>
+    );
+  }
   return (
     <p className="journey-insight">
       <strong>Insight</strong>
