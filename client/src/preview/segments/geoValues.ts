@@ -7,13 +7,13 @@ import { GA_COUNTRIES } from "./countries";
 /**
  * Where the Country and City dropdowns get their options.
  *
- * Preferred (not built yet):
+ * Preferred (added in app-backend, feature/segment-values-and-estimate):
  *   GET /api/segments/values?attribute=country|city[&country=Japan][&search=tok][&limit=50]
- *   → { values: Array<{ value: string; sessions: number }>, total?: number }
- *   Distinct geo.country / geo.city from the project's GA4 export: the exact
- *   strings the segment filter compares against.
+ *   → { values: Array<{ value: string; sessions: number }>, total?: number, days?: number }
+ *   Distinct geo.country / geo.city from the project's GA4 export over the
+ *   last 90 days: the exact strings the segment filter compares against.
  *
- * Until then:
+ * When that endpoint isn't deployed yet:
  *   Country → GET /api/charts/country-sessions (existing; top 50 countries in
  *   the project's data) plus Google's full country list.
  *   City → typed by hand, as on the current page.
@@ -53,7 +53,9 @@ function fetchCountrySessions(): Promise<GeoOption[]> {
     const { start, end } = lookback();
     countryFallback = authFetchJson<{ countries: Array<{ country: string; sessions: number }> }>(
       `/api/charts/country-sessions?start=${start}&end=${end}`
-    ).then((data) => data.countries.filter((c) => c.country).map((c) => ({ value: c.country, sessions: c.sessions })));
+    ).then((data) =>
+      data.countries.filter((c) => c.country && c.country !== NOT_SET).map((c) => ({ value: c.country, sessions: c.sessions }))
+    );
     countryFallback.catch(() => {
       countryFallback = null;
     });
@@ -61,9 +63,23 @@ function fetchCountrySessions(): Promise<GeoOption[]> {
   return countryFallback;
 }
 
+const NOT_SET = "(not set)";
+
+/**
+ * Names GA has used for the same country as another entry in GA_COUNTRIES.
+ * GA's older exports say "Turkey"; the current list says "Türkiye". When one
+ * spelling is in the project's data, the other is left out of the rest of the
+ * list so the country appears once, under the spelling the data uses.
+ */
+const SAME_COUNTRY: Record<string, string[]> = {
+  Turkey: ["Türkiye", "Turkiye"],
+  Türkiye: ["Turkey", "Turkiye"],
+  Turkiye: ["Turkey", "Türkiye"],
+};
+
 /** Countries in the project's data first (with sessions), then every other country Google lists. */
 function withFullList(found: GeoOption[]): GeoOption[] {
-  const seen = new Set(found.map((o) => o.value));
+  const seen = new Set(found.flatMap((o) => [o.value, ...(SAME_COUNTRY[o.value] ?? [])]));
   return [...found, ...GA_COUNTRIES.filter((name) => !seen.has(name)).map((value) => ({ value, sessions: null }))];
 }
 
