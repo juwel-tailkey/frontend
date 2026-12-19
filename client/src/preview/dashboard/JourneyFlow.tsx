@@ -55,6 +55,9 @@ function modelMetric(name: string | undefined): NodeMetric {
   return "sessions";
 }
 
+/** Optional per-page figures the back end's BigQuery version also sends. */
+type FlowNode = BlockFlowNode & { users?: number; dropOffs?: number };
+
 const num = (value: number | null | undefined) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 const pct = (fraction: number) => `${Math.round(num(fraction) * 100)}%`;
 const blockLabel = (node: BlockFlowNode) => (node.contentBlock && node.contentBlock.trim() ? node.contentBlock.trim() : "page view");
@@ -170,7 +173,7 @@ export function JourneyFlowCard({
   onSourceChannelChange: (value: string) => void;
   path: ConvertingPathRow | null;
   onClearPath: () => void;
-  /** A segment or source channel is applied to the flow (Top converting paths doesn't take them). */
+  /** A source channel is chosen for the flow (Top converting paths covers every channel). */
   filtered: boolean;
 }) {
   // Keep the last filter options while the flow re-runs, so the filters stay put.
@@ -472,7 +475,7 @@ function FlowBody({
                 The flow links <b>{tracedPages.join(" › ")}</b>, {trace.nodes.length} of this path’s {pages.length} pages.
               </>
             )}
-            {filtered ? " Top converting paths covers all users and sources, so with a segment or source channel set some of its journeys may not be in the flow." : ""}
+            {filtered ? " Top converting paths covers every source channel, so with one chosen here some of its journeys may not be in the flow." : ""}
           </p>
           <button type="button" className="tkp-link-button" onClick={onClearPath}>
             Clear
@@ -659,6 +662,18 @@ function FlowBody({
             <dd>{num(popover.node.impact).toFixed(2)}</dd>
             <dt>Attribution value</dt>
             <dd>{num(popover.node.attributionValue).toFixed(2)}</dd>
+            {typeof (popover.node as FlowNode).users === "number" ? (
+              <>
+                <dt>Users</dt>
+                <dd>{formatNumber(num((popover.node as FlowNode).users))}</dd>
+              </>
+            ) : null}
+            {typeof (popover.node as FlowNode).dropOffs === "number" ? (
+              <>
+                <dt>Drop-offs</dt>
+                <dd>{formatNumber(num((popover.node as FlowNode).dropOffs))}</dd>
+              </>
+            ) : null}
           </dl>
           <div className="tkp-flow-pop-actions">
             <Link className="tkp-link" to={pageDetailHref(popover.node.page)}>

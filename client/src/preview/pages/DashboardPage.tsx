@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 
 import type { JourneyOverview } from "../../api/dashboardSummary";
 import { useDateRange } from "../../context/DateRangeContext";
-import { useDashboardSummary } from "../../hooks/useDashboardSummary";
 import type { BlockFlowResponse, ConvertingPathRow, ConvertingPathsReportResponse, PageImpactReportResponse } from "../../types";
 import { formatNumber } from "../../utils/format";
 import { AllPathsModal } from "../dashboard/AllPathsModal";
@@ -25,14 +24,15 @@ import {
   usePaged
 } from "../ui";
 import { toSegmentId, useActiveSegments, useReport, type ReportState } from "../useReport";
+import { useSummary } from "../useSummary";
 import { CardLoader } from "../../components/ui/CardLoader";
 
 /*
- * Journey overview in the prototype's design. Same data and requests as the
- * current dashboard:
- *   POST /api/dashboard-summary {project_id, start, end}        → headline numbers
+ * Journey overview in the prototype's design. Same requests as the current
+ * dashboard; with a segment chosen, the summary and top paths get it too:
+ *   POST /api/dashboard-summary {project_id, start, end, segmentId?} → headline numbers
  *   page-impact-report {start, end, segmentId}                   → insight + page impact
- *   top-converting-paths {start, end}                            → top paths
+ *   top-converting-paths {start, end, segmentId?}                → top paths
  *   block-view {start, end, segmentId, sourceChannel?}           → journey flow
  *   GET /api/segments (active only)                              → Segment filter
  * Export downloads the same CSV (journey-overview.csv).
@@ -70,10 +70,14 @@ function JourneyOverviewReport({ projectId, goalPath }: { projectId: number; goa
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const segments = useActiveSegments(true, projectId);
-  const summary = useDashboardSummary(projectId, dateRange, true);
   const segment = toSegmentId(segmentId);
+  const summary = useSummary(projectId, dateRange, segment);
   const impact = useReport<PageImpactReportResponse>("page-impact-report", projectId, { start: dateRange.start, end: dateRange.end, segmentId: segment });
-  const paths = useReport<ConvertingPathsReportResponse>("top-converting-paths", projectId, { start: dateRange.start, end: dateRange.end });
+  const paths = useReport<ConvertingPathsReportResponse>(
+    "top-converting-paths",
+    projectId,
+    segment != null ? { start: dateRange.start, end: dateRange.end, segmentId: segment } : { start: dateRange.start, end: dateRange.end }
+  );
   const block = useReport<BlockFlowResponse>("block-view", projectId, {
     start: dateRange.start,
     end: dateRange.end,
@@ -81,8 +85,12 @@ function JourneyOverviewReport({ projectId, goalPath }: { projectId: number; goa
     sourceChannel: sourceChannel || undefined
   });
 
+  // "Last updated": when the newest loaded report was produced (generatedAt), else when it loaded.
   useEffect(() => {
-    if (impact.data || paths.data || block.data) setLastUpdated(new Date());
+    const loaded = [impact.data, paths.data, block.data].filter(Boolean) as Array<{ generatedAt?: string }>;
+    if (loaded.length === 0) return;
+    const times = loaded.map((d) => (d.generatedAt ? Date.parse(d.generatedAt) : NaN)).filter((t) => Number.isFinite(t));
+    setLastUpdated(times.length > 0 ? new Date(Math.max(...times)) : new Date());
   }, [impact.data, paths.data, block.data]);
   useEffect(() => setPathFilter(null), [paths.data]);
 
@@ -163,12 +171,6 @@ function JourneyOverviewReport({ projectId, goalPath }: { projectId: number; goa
         }}
       />
 
-      {segmentId ? (
-        <p className="tkp-note tkp-dash-note" role="note">
-          The segment applies to the journey flow and page impact report. Headline numbers and top converting paths still cover all users, because
-          the back end doesn’t filter them by segment yet.
-        </p>
-      ) : null}
 
       <div className="overview-metrics">
         <Kpi label="Conversions" value={conversions == null ? "—" : formatNumber(conversions)} change={{ value: finite(overview?.conversionChangePercent), suffix: "%", digits: 1 }} note="vs previous period" />
@@ -208,7 +210,6 @@ function JourneyOverviewReport({ projectId, goalPath }: { projectId: number; goa
       <TopPathsCard
         state={paths}
         goalPath={goalPath}
-        segmentActive={Boolean(segmentId)}
         selected={pathFilter}
         onSelect={(row) => {
           setPathFilter((current) => (current?.rank === row.rank ? null : row));
@@ -224,7 +225,7 @@ function JourneyOverviewReport({ projectId, goalPath }: { projectId: number; goa
         onSourceChannelChange={setSourceChannel}
         path={pathFilter}
         onClearPath={() => setPathFilter(null)}
-        filtered={Boolean(segmentId || sourceChannel)}
+        filtered={Boolean(sourceChannel)}
       />
 
       <PageImpactCard state={impact} rows={impactRows} goalPath={goalPath} />
@@ -250,14 +251,12 @@ function JourneyOverviewReport({ projectId, goalPath }: { projectId: number; goa
 function TopPathsCard({
   state,
   goalPath,
-  segmentActive,
   selected,
   onSelect,
   onViewAll
 }: {
   state: ReportState<ConvertingPathsReportResponse>;
   goalPath: string;
-  segmentActive: boolean;
   selected: ConvertingPathRow | null;
   onSelect: (row: ConvertingPathRow) => void;
   onViewAll: () => void;
@@ -273,7 +272,7 @@ function TopPathsCard({
       description={
         <>
           The journeys that most often end in a {goalPath} conversion this period.
-          {segmentActive ? " Covers all users." : ""} Click a path to follow it in the journey flow.
+          {" "}Click a path to follow it in the journey flow.
         </>
       }
       actions={
