@@ -6,6 +6,8 @@ import { useActiveProject } from "../context/ActiveProjectContext";
 import { useBillingStatus } from "../context/BillingStatusContext";
 import { useAuth } from "../context/AuthContext";
 import tailkeyLogo from "../assets/tailkey.jpg";
+import { PREVIEW_SCREENS } from "../preview/flag";
+import { PreviewSidebar } from "../preview/PreviewSidebar";
 
 const navigation = [
   { label: "Dashboard", to: "/dashboard", icon: "grid", end: true },
@@ -38,14 +40,20 @@ export function AdminLayout() {
 
         <ProjectSwitcher />
 
-        <label className="search-box">
-          <span>Search</span>
-          <input aria-label="Search" />
-        </label>
+        {PREVIEW_SCREENS ? (
+          <PreviewSidebar />
+        ) : (
+          <>
+            <label className="search-box">
+              <span>Search</span>
+              <input aria-label="Search" />
+            </label>
 
-        <SidebarSection items={navigation} />
-        <SidebarSection title="Data" items={dataNavigation} />
-        <SidebarSection title="Workspace" items={workspaceNavigation} />
+            <SidebarSection items={navigation} />
+            <SidebarSection title="Data" items={dataNavigation} />
+            <SidebarSection title="Workspace" items={workspaceNavigation} />
+          </>
+        )}
 
         <TrialCard />
       </aside>
@@ -68,6 +76,7 @@ export function AdminLayout() {
           <nav aria-label="Top navigation">
             <a href="/dashboard">Home</a>
             {/* <a href="/dashboard/users">Admin</a> */}
+            {PREVIEW_SCREENS ? <a href="/dashboard/projects">Admin</a> : null}
             <a href="/dashboard/support">Support</a>
             {user && <span className="topbar-user">{user.name}</span>}
             <button type="button" className="link-button" onClick={handleLogout}>

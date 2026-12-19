@@ -1,6 +1,9 @@
 import type { SourceChannelGroup, SourceTrafficReportResponse, SourceTrafficRow } from "../../types";
 import { usePagination } from "../../hooks/usePagination";
 import { formatNumber, formatPercent } from "../../utils/format";
+import { Link } from "react-router-dom";
+import { PREVIEW_SCREENS } from "../../preview/flag";
+import { channelHref } from "../../preview/links";
 
 type SourceTrafficOverviewProps = {
   data: SourceTrafficReportResponse;
@@ -110,7 +113,13 @@ export function SourceTrafficOverview({ data }: SourceTrafficOverviewProps) {
                     <tr key={`${row.rank}-${row.label}`}>
                       <td className="source-name" title={row.label}>
                         <span className="source-channel-dot" style={{ background: channelColor(row.channel || row.medium || "") }} />
-                        <span>{sourceLabel(row)}</span>
+                        {PREVIEW_SCREENS ? (
+                          <Link className="tkp-drill" to={channelHref(row.source, row.medium)}>
+                            <span>{sourceLabel(row)}</span>
+                          </Link>
+                        ) : (
+                          <span>{sourceLabel(row)}</span>
+                        )}
                       </td>
                       <td>{formatNumber(row.sessions)}</td>
                       <td>{goalBound == null ? <span className="source-missing">—</span> : formatNumber(goalBound)}</td>
