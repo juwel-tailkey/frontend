@@ -1,0 +1,561 @@
+/*
+ * Styles for the preview screens only. Every selector starts with a .tkp-
+ * class, so nothing here can change the existing pages.
+ */
+
+.tkp-crumbs a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.tkp-crumbs a:hover {
+  color: #3b6cff;
+  text-decoration: underline;
+}
+
+.tkp-crumb-sep {
+  margin: 0 6px;
+  opacity: 0.6;
+}
+
+.tkp-title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tkp-title-text {
+  overflow-wrap: anywhere;
+}
+
+.tkp-preview-pill {
+  background: #eef3ff;
+  border-radius: 999px;
+  color: #2f6dff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 3px 9px;
+  text-transform: uppercase;
+}
+
+.tkp-kpi .tkp-kpi-compact {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  margin-top: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tkp-card-actions {
+  align-items: center;
+  font-size: 14px;
+  white-space: nowrap;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+/* Sections the back end can't feed yet */
+.tkp-missing {
+  background: #fafbfc;
+  border-style: dashed;
+}
+
+.tkp-missing h2 {
+  font-size: 18px;
+}
+
+.tkp-missing .page-impact-header {
+  align-items: flex-start;
+  flex-direction: column-reverse;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tkp-missing-pill {
+  background: #fff4e5;
+  border-radius: 999px;
+  color: #a15c07;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.tkp-missing-needs {
+  color: #52606d;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.tkp-empty {
+  color: #7b8794;
+  font-size: 14px;
+  margin: 4px 0;
+}
+
+.tkp-empty.small {
+  font-size: 13px;
+}
+
+.tkp-page .journey-insight a,
+.tkp-empty a,
+.tkp-link,
+.tkp-table td a,
+.tkp-note a {
+  color: #3b6cff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tkp-link:hover,
+.tkp-table td a:hover {
+  text-decoration: underline;
+}
+
+.tkp-empty-box {
+  border: 1px dashed #d5dde5;
+  border-radius: 10px;
+  color: #52606d;
+  padding: 18px;
+  text-align: center;
+}
+
+.tkp-empty-box p {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+
+.tkp-note {
+  color: #7b8794;
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+
+.tkp-cap {
+  color: #8b95a1;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 0 0 10px;
+  text-transform: uppercase;
+}
+
+.tkp-search input {
+  background: #fff;
+  border: 1px solid #d5dde5;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  min-width: 200px;
+  padding: 8px 14px;
+}
+
+.tkp-search input:focus {
+  border-color: #3b6cff;
+  outline: none;
+}
+
+.tkp-visually-hidden {
+  clip: rect(0 0 0 0);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* The global stylesheet gives every table a 1100px minimum; these tables sit in narrower cards. */
+.tkp-table {
+  min-width: 520px;
+}
+
+.tkp-table.tkp-table-wide {
+  min-width: 900px;
+}
+
+.tkp-table tr.tkp-row-link {
+  cursor: pointer;
+}
+
+.tkp-table tr.tkp-row-link:hover td {
+  background: #f7f9fc;
+}
+
+.tkp-table tr.is-selected td {
+  background: #eef3ff;
+}
+
+.tkp-table .page-impact-meter {
+  grid-template-columns: minmax(56px, 110px) 36px;
+}
+
+.tkp-code {
+  background: #f1f4f8;
+  border-radius: 6px;
+  color: #1f2933;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  padding: 3px 8px;
+}
+
+/* Layout grids */
+.tkp-grid {
+  display: grid;
+  gap: 22px;
+  margin-bottom: 22px;
+}
+
+.tkp-grid > .tkp-card {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.tkp-grid-21 {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.tkp-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tkp-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tkp-grid-preview {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+
+@media (max-width: 1100px) {
+  .tkp-grid-21,
+  .tkp-grid-2,
+  .tkp-grid-3,
+  .tkp-grid-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Came from / went next */
+.tkp-neighbours {
+  display: grid;
+  gap: 22px;
+}
+
+.tkp-share-row {
+  align-items: center;
+  display: grid;
+  font-size: 13px;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 90px 40px;
+  padding: 6px 0;
+}
+
+.tkp-share-label {
+  color: #1f2933;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tkp-share-bar {
+  background: #eef2f6;
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+}
+
+.tkp-share-bar i {
+  background: #3f6df0;
+  display: block;
+  height: 100%;
+}
+
+.tkp-share-bar i.is-red {
+  background: #e5484d;
+}
+
+.tkp-share-row b {
+  color: #1f2933;
+  text-align: right;
+}
+
+/* Block level: path picker */
+.tkp-path-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tkp-segmented {
+  background: #f1f4f8;
+  border-radius: 10px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+}
+
+.tkp-segmented button {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: #52606d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 12px;
+}
+
+.tkp-segmented button.is-on {
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+  color: #1f2933;
+}
+
+.tkp-path-row {
+  align-items: stretch;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px 8px;
+}
+
+.tkp-path-step {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+.tkp-path-arrow {
+  color: #9aa4af;
+  font-size: 18px;
+}
+
+.tkp-path-node {
+  background: #fff;
+  border: 1px solid #d5dde5;
+  border-radius: 10px;
+  color: #1f2933;
+  display: inline-flex;
+  flex-direction: column;
+  font: inherit;
+  gap: 2px;
+  min-width: 140px;
+  padding: 10px 14px;
+  position: relative;
+  text-align: left;
+}
+
+button.tkp-path-node {
+  cursor: pointer;
+}
+
+.tkp-path-node b {
+  font-size: 13px;
+}
+
+.tkp-path-node small {
+  color: #7b8794;
+  font-size: 11px;
+}
+
+.tkp-path-node.is-on {
+  background: #eef3ff;
+  border-color: #3b6cff;
+  box-shadow: 0 0 0 1px #3b6cff;
+}
+
+.tkp-path-node.is-off {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.tkp-path-node.is-static.entry {
+  background: #1f2a44;
+  border-color: #1f2a44;
+  color: #fff;
+}
+
+.tkp-path-node.is-static.entry small {
+  color: #c5cbd6;
+}
+
+.tkp-path-node.is-static.goal {
+  border-color: #3cbf7a;
+  color: #1c7c4c;
+}
+
+.tkp-viewing {
+  background: #3b6cff;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
+  position: absolute;
+  right: 8px;
+  top: -9px;
+}
+
+/* Block level: schematic preview */
+.tkp-preview-bar {
+  background: #f4f6f8;
+  border: 1px solid #e4e9ef;
+  border-radius: 8px 8px 0 0;
+  color: #7b8794;
+  font-size: 12px;
+  padding: 7px 12px;
+}
+
+.tkp-preview-body {
+  border: 1px solid #e4e9ef;
+  border-radius: 0 0 8px 8px;
+  border-top: 0;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+
+.tkp-preview-block {
+  align-items: center;
+  border: 1px solid rgba(63, 109, 240, 0.25);
+  border-radius: 8px;
+  color: #1f2a44;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  justify-content: flex-start;
+  min-height: 64px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.tkp-preview-block.is-on {
+  border-color: #3b6cff;
+  box-shadow: 0 0 0 2px #3b6cff;
+}
+
+.tkp-preview-legend {
+  align-items: center;
+  color: #7b8794;
+  display: flex;
+  font-size: 12px;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.tkp-preview-scale {
+  background: linear-gradient(90deg, rgba(63, 109, 240, 0.08), rgba(63, 109, 240, 0.5));
+  border-radius: 999px;
+  height: 8px;
+  width: 120px;
+}
+
+/* Segment comparison */
+.tkp-chip-button {
+  background: #fff;
+  border: 1px solid #e4e9ef;
+  border-radius: 10px;
+  color: #3b6cff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 52px;
+  padding: 0 14px;
+}
+
+.tkp-compare .tkp-compare-values {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 10px 0 8px;
+}
+
+.tkp-compare .tkp-compare-values small {
+  color: #9aa4af;
+  display: block;
+  font-size: 11px;
+}
+
+.tkp-compare .tkp-compare-values strong {
+  font-size: 22px;
+  margin-top: 2px;
+}
+
+.tkp-compare .tkp-compare-values strong.tkp-kpi-compact {
+  font-size: 14px;
+  margin-top: 4px;
+}
+
+.tkp-diverge {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.tkp-diverge-track {
+  background: #f1f4f8;
+  border-radius: 999px;
+  height: 8px;
+  position: relative;
+  width: 160px;
+}
+
+.tkp-diverge-track::after {
+  background: #9aa4af;
+  content: "";
+  height: 14px;
+  left: 50%;
+  position: absolute;
+  top: -3px;
+  width: 1px;
+}
+
+.tkp-diverge-track i {
+  border-radius: 999px;
+  height: 100%;
+  position: absolute;
+  top: 0;
+}
+
+.tkp-diverge-track i.is-pos {
+  background: #3cbf7a;
+  left: 50%;
+}
+
+.tkp-diverge-track i.is-neg {
+  background: #e5484d;
+  right: 50%;
+}
+
+.tkp-diverge-value {
+  color: #1f2933;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 44px;
+}
+
+@media (max-width: 720px) {
+  .overview-metrics.tkp-compare-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tkp-search input {
+    min-width: 0;
+    width: 100%;
+  }
+}

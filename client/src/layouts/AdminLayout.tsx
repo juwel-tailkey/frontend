@@ -6,12 +6,15 @@ import { useActiveProject } from "../context/ActiveProjectContext";
 import { useBillingStatus } from "../context/BillingStatusContext";
 import { useAuth } from "../context/AuthContext";
 import tailkeyLogo from "../assets/tailkey.jpg";
+import { PREVIEW_SCREENS } from "../preview/flag";
+import { previewNavigation } from "../preview/routes";
 
 const navigation = [
   { label: "Dashboard", to: "/dashboard", icon: "grid", end: true },
   // { label: "Audience Flow Report", to: "/dashboard/audience-flow-report", icon: "bars" },
   // { label: "Page level attribution", to: "/dashboard/page-level-attribution", icon: "bars" },
-  { label: "Performance data", to: "/dashboard/performance", icon: "bars" }
+  { label: "Performance data", to: "/dashboard/performance", icon: "bars" },
+  ...(PREVIEW_SCREENS ? previewNavigation : [])
 ];
 
 const dataNavigation = [{ label: "Segment inputs", to: "/dashboard/segment-inputs", icon: "bars" }];

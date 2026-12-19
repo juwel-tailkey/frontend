@@ -20,6 +20,8 @@ import { ProjectFormPage } from "./pages/ProjectFormPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { SegmentInputsPage } from "./pages/SegmentInputsPage";
 import { SetupPage } from "./pages/SetupPage";
+import { PREVIEW_SCREENS } from "./preview/flag";
+import { previewRoutes } from "./preview/routes";
 
 export function App() {
   return (
@@ -45,6 +47,7 @@ export function App() {
               <Route path="/dashboard/projects/new" element={<ProjectFormPage />} />
               <Route path="/dashboard/projects/:id/edit" element={<ProjectFormPage />} />
               <Route path="/dashboard/billing" element={<BillingPage />} />
+              {PREVIEW_SCREENS ? previewRoutes : null}
               <Route path="/dashboard/*" element={<PlaceholderPage />} />
               </Route>
             </Route>
