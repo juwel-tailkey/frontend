@@ -103,7 +103,7 @@ type Props = {
  * The prototype's segment builder, limited to the four GA4 attributes.
  * Saves through the existing segments API (POST /api/segments, PUT /api/segments/{id}).
  */
-export const SegmentBuilder = forwardRef<HTMLInputElement, Props>(function SegmentBuilder({ editing, segments, onSaved, onCancel, onDelete }, nameRef) {
+export const SegmentBuilder = /* @__PURE__ */ forwardRef<HTMLInputElement, Props>(function SegmentBuilder({ editing, segments, onSaved, onCancel, onDelete }, nameRef) {
   const [name, setName] = useState("");
   const [color, setColor] = useState(SEGMENT_COLORS[0]);
   const [conditions, setConditions] = useState<DraftCondition[]>([newCondition()]);
