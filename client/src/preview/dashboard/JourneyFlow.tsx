@@ -1,38 +1,56 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { CardLoader } from "../../components/ui/CardLoader";
 import { FilterDropdown } from "../../components/ui/FilterDropdown";
 import type { BlockFlowEdge, BlockFlowNode, BlockFlowResponse, BlockFlowSourceOption, ConvertingPathRow } from "../../types";
 import { formatNumber } from "../../utils/format";
 import { pageDetailHref } from "../links";
-import type { ReportState } from "../useReport";
-import { CardLoader } from "../../components/ui/CardLoader";
 import { SOURCE } from "../ui";
+import type { ReportState } from "../useReport";
 
 /*
- * Journey flow in the prototype's layout, fed by the existing block-view
- * report. Shows the top 3 nodes per step with the rest grouped behind a
- * "+ N more pages" button, curved links weighted by sessions and shaded by
- * attribution impact, a node detail popover, and highlighting for one node's
- * journeys or for a path picked in Top converting paths.
+ * Journey flow: the current dashboard's flow (BlockView) in the prototype's
+ * design. As today, the model's block-view response decides what is drawn:
+ * every page and block it returns for each step, the grouped-page counts, the
+ * figure on each node (nodeMetric), the number of steps and the goal rate.
+ * Date range, segment and source channel re-run it.
+ *
+ * Added clicks only use data in that same response:
+ *  - node details and "Highlight journeys" (the node's own links)
+ *  - a choice of node figure (the model's choice is the default)
+ *  - following a converting path by walking the flow's own links, page by page,
+ *    without assuming a path's k-th page sits at step k
+ *  - "+ N more pages" reveals a step's extra pages only when the response
+ *    includes them (they arrive with their links); otherwise it opens the
+ *    full page list in Page level attribution.
  */
 
-const TOP_PER_STEP = 3;
 const COL = 260; // column pitch
 const NODE_W = 196;
 const NODE_H = 58;
 const ROW = 74; // row pitch
 const HEAD = 28; // step label height
 const PAD = 12;
+const GROUP_H = 32;
 
 type NodeMetric = "sessions" | "ctr" | "attributionValue" | "impact";
 
-const METRIC_OPTIONS: Array<{ value: NodeMetric; label: string }> = [
+const METRICS: Array<{ value: NodeMetric; label: string }> = [
   { value: "sessions", label: "Goal-bound sessions" },
   { value: "ctr", label: "CTR" },
   { value: "attributionValue", label: "Attribution value" },
   { value: "impact", label: "Attribution impact" }
 ];
+
+/** The model names the node figure in `nodeMetric`; map it to a node field. */
+function modelMetric(name: string | undefined): NodeMetric {
+  const key = (name ?? "").toLowerCase();
+  if (key.includes("ctr") || key.includes("click")) return "ctr";
+  if (key.includes("attribution_value") || key.includes("attributionvalue")) return "attributionValue";
+  if (key.includes("impact") || key.includes("removal")) return "impact";
+  return "sessions";
+}
 
 const num = (value: number | null | undefined) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 const pct = (fraction: number) => `${Math.round(num(fraction) * 100)}%`;
@@ -46,7 +64,7 @@ function metricText(node: BlockFlowNode, metric: NodeMetric): string {
 }
 
 /** Light slate-blue to navy: one hue, light to dark, so darker means more impact. */
-export function impactColor(t: number): string {
+function impactColor(t: number): string {
   const from = [201, 211, 236];
   const to = [37, 57, 109];
   const k = Math.max(0, Math.min(1, t));
@@ -58,9 +76,15 @@ function formatGoalRate(rate: number): string {
   return `${(Math.abs(rate) <= 1 ? rate * 100 : rate).toFixed(2)}%`;
 }
 
-type StepColumn = { step: number; all: BlockFlowNode[]; grouped: number };
+type Column = {
+  step: number;
+  shown: BlockFlowNode[]; // nodes of the pages the model lists as visible
+  extra: BlockFlowNode[]; // nodes of further pages the response happens to include
+  extraPages: number;
+  grouped: number; // the model's count of grouped pages
+};
 
-function columnsFor(data: BlockFlowResponse): StepColumn[] {
+function columnsFor(data: BlockFlowResponse): Column[] {
   const byStep = new Map<number, BlockFlowNode[]>();
   for (const node of data.nodes) {
     const list = byStep.get(node.step) ?? [];
@@ -71,32 +95,60 @@ function columnsFor(data: BlockFlowResponse): StepColumn[] {
   return [...stepNumbers]
     .sort((a, b) => a - b)
     .map((step) => {
-      const all = (byStep.get(step) ?? []).slice().sort((a, b) => num(b.sessions) - num(a.sessions) || a.order - b.order);
-      const grouped = Math.max(0, data.steps.find((s) => s.step === step)?.groupedPages ?? 0);
-      return { step, all, grouped };
+      const info = data.steps.find((s) => s.step === step);
+      // Same order as the current flow: the model's own order within a step.
+      const nodes = (byStep.get(step) ?? []).slice().sort((a, b) => a.order - b.order);
+      const pages = [...new Set(nodes.map((n) => n.page))];
+      // The current flow draws every node it gets. Only when the response holds more
+      // pages than the model calls visible are the rest kept behind "+ N more pages".
+      const visible = info && info.visiblePages > 0 && pages.length > info.visiblePages ? new Set(pages.slice(0, info.visiblePages)) : new Set(pages);
+      return {
+        step,
+        shown: nodes.filter((n) => visible.has(n.page)),
+        extra: nodes.filter((n) => !visible.has(n.page)),
+        extraPages: pages.length - visible.size,
+        grouped: Math.max(0, info?.groupedPages ?? 0)
+      };
     });
 }
 
-/** Which nodes a converting path passes through: its k-th page at the k-th step. */
-function pathMatches(columns: StepColumn[], path: ConvertingPathRow | null): Map<number, string> {
-  const matched = new Map<number, string>(); // column index -> node id
-  if (!path) return matched;
-  const steps = path.nodes.filter((n) => n.type !== "entry");
-  steps.forEach((step, k) => {
-    // Pages line up with steps from the entry; the goal sits in whichever step holds it.
-    const order = step.type === "goal" ? [k, ...columns.map((_, i) => columns.length - 1 - i)] : [k];
-    for (const index of order) {
-      const node = columns[index]?.all.find((n) => n.page === step.label);
-      if (node && !matched.has(index)) {
-        matched.set(index, node.id);
-        return;
+/** Path pages after the entry source, goal included. */
+const pathPages = (row: ConvertingPathRow) => row.nodes.filter((n) => n.type !== "entry").map((n) => n.label);
+
+/**
+ * Traces a converting path through the flow's own links: start at a node for its
+ * first page, then keep following a link to a node for the next page. Picks the
+ * longest such chain (ties: more sessions).
+ */
+function tracePath(data: BlockFlowResponse, pages: string[]): { nodes: string[]; edges: string[] } {
+  if (pages.length === 0) return { nodes: [], edges: [] };
+  const byId = new Map(data.nodes.map((n) => [n.id, n]));
+  const out = new Map<string, BlockFlowEdge[]>();
+  for (const edge of data.edges) {
+    const list = out.get(edge.fromNodeId) ?? [];
+    list.push(edge);
+    out.set(edge.fromNodeId, list);
+  }
+  let best: { nodes: string[]; edges: string[]; sessions: number } = { nodes: [], edges: [], sessions: -1 };
+  const walk = (nodeId: string, k: number, nodes: string[], edges: string[], sessions: number) => {
+    const better = nodes.length > best.nodes.length || (nodes.length === best.nodes.length && sessions > best.sessions);
+    if (better) best = { nodes: [...nodes], edges: [...edges], sessions };
+    if (k + 1 >= pages.length) return;
+    for (const edge of out.get(nodeId) ?? []) {
+      const next = byId.get(edge.toNodeId);
+      if (next && next.page === pages[k + 1] && !nodes.includes(next.id)) {
+        walk(next.id, k + 1, [...nodes, next.id], [...edges, edge.id], sessions + num(edge.sessions));
       }
     }
+  };
+  // A path can start at any of its pages the flow has, so a missing first page doesn't hide the rest.
+  pages.forEach((page, k) => {
+    for (const node of data.nodes) if (node.page === page) walk(node.id, k, [node.id], [], 0);
   });
-  return matched;
+  return { nodes: best.nodes, edges: best.edges };
 }
 
-type Popover = { node: BlockFlowNode; columnIndex: number; left: number; top: number; scrollLeft: number };
+type PopoverAt = { node: BlockFlowNode; column: number; left: number; top: number; scrollLeft: number };
 
 export function JourneyFlowCard({
   state,
@@ -104,7 +156,8 @@ export function JourneyFlowCard({
   sourceChannel,
   onSourceChannelChange,
   path,
-  onClearPath
+  onClearPath,
+  filtered
 }: {
   state: ReportState<BlockFlowResponse>;
   goalPath: string;
@@ -112,15 +165,28 @@ export function JourneyFlowCard({
   onSourceChannelChange: (value: string) => void;
   path: ConvertingPathRow | null;
   onClearPath: () => void;
+  /** A segment or source channel is applied to the flow (Top converting paths doesn't take them). */
+  filtered: boolean;
 }) {
-  const [metric, setMetric] = useState<NodeMetric>("sessions");
-  // Keep the last filter options while a new source channel loads, so the filters stay put.
-  const [lastSources, setLastSources] = useState<{ sources: BlockFlowSourceOption[]; rate: number | null }>({ sources: [], rate: null });
+  // Keep the last filter options while the flow re-runs, so the filters stay put.
+  const [last, setLast] = useState<{ sources: BlockFlowSourceOption[]; rate: number | null; metric: NodeMetric; perStep: number | null }>({
+    sources: [],
+    rate: null,
+    metric: "sessions",
+    perStep: null
+  });
+  const [metric, setMetric] = useState<NodeMetric | null>(null); // null = the model's choice
   useEffect(() => {
-    if (state.data) setLastSources({ sources: state.data.sources ?? [], rate: state.data.goalConversionRate });
+    if (!state.data) return;
+    const perStep =
+      state.data.maxVisiblePagesPerStep && state.data.maxVisiblePagesPerStep > 0
+        ? state.data.maxVisiblePagesPerStep
+        : state.data.steps.reduce((max, s) => Math.max(max, s.visiblePages), 0) || null;
+    setLast({ sources: state.data.sources ?? [], rate: state.data.goalConversionRate, metric: modelMetric(state.data.nodeMetric), perStep });
   }, [state.data]);
 
-  const allSessions = lastSources.sources.reduce((sum, s) => sum + num(s.sessions), 0);
+  const activeMetric = metric ?? last.metric;
+  const allSessions = last.sources.reduce((sum, s) => sum + num(s.sessions), 0);
 
   return (
     <section className="card page-impact-card tkp-card tkp-flow-card">
@@ -139,7 +205,7 @@ export function JourneyFlowCard({
             <span className="overview-chip-label">Goal set</span>
             <span className="overview-chip-value">
               {goalPath}
-              {lastSources.rate != null ? ` · GCR ${formatGoalRate(lastSources.rate)}` : ""}
+              {last.rate != null ? ` · GCR ${formatGoalRate(last.rate)}` : ""}
             </span>
           </span>
         </div>
@@ -151,14 +217,20 @@ export function JourneyFlowCard({
           onChange={onSourceChannelChange}
           options={[
             { value: "", label: "All", detail: `${formatNumber(allSessions)} sessions` },
-            ...lastSources.sources.map((s) => ({ value: s.value, label: s.label, detail: `${formatNumber(num(s.sessions))} sessions` }))
+            ...last.sources.map((s) => ({ value: s.value, label: s.label, detail: `${formatNumber(num(s.sessions))} sessions` }))
           ]}
         />
-        <FilterDropdown appearance="chip" label="Show on nodes" value={metric} onChange={(v) => setMetric(v as NodeMetric)} options={METRIC_OPTIONS} />
+        <FilterDropdown
+          appearance="chip"
+          label="Show on nodes"
+          value={activeMetric}
+          onChange={(v) => setMetric(v as NodeMetric)}
+          options={METRICS.map((m) => ({ ...m, label: m.value === last.metric ? `${m.label} (model default)` : m.label }))}
+        />
       </div>
 
       {state.data ? (
-        <FlowBody data={state.data} goalPath={goalPath} metric={metric} path={path} onClearPath={onClearPath} />
+        <FlowBody data={state.data} goalPath={goalPath} metric={activeMetric} path={path} onClearPath={onClearPath} filtered={filtered} />
       ) : state.error ? (
         <p className="tkp-error">Journey flow failed to load: {state.error}</p>
       ) : (
@@ -170,7 +242,8 @@ export function JourneyFlowCard({
 
       <footer className="page-impact-footer">
         <p>
-          {SOURCE} · Top {TOP_PER_STEP} pages per step; the rest are grouped
+          {SOURCE}
+          {last.perStep ? ` · Top ${formatNumber(last.perStep)} pages per step; the rest are grouped` : ""}
         </p>
       </footer>
     </section>
@@ -182,25 +255,37 @@ function FlowBody({
   goalPath,
   metric,
   path,
-  onClearPath
+  onClearPath,
+  filtered
 }: {
   data: BlockFlowResponse;
   goalPath: string;
   metric: NodeMetric;
   path: ConvertingPathRow | null;
   onClearPath: () => void;
+  filtered: boolean;
 }) {
   const columns = useMemo(() => columnsFor(data), [data]);
   const [open, setOpen] = useState<Set<number>>(new Set());
-  const [highlight, setHighlight] = useState<{ nodeId: string; columnIndex: number } | null>(null);
-  const [popover, setPopover] = useState<Popover | null>(null);
+  const [highlight, setHighlight] = useState<{ id: string; column: number } | null>(null);
+  const [popover, setPopover] = useState<PopoverAt | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ left: 0, width: 1, scroll: 1 });
 
-  const matched = useMemo(() => pathMatches(columns, path), [columns, path]);
+  const columnOf = useMemo(() => {
+    const map = new Map<number, number>();
+    columns.forEach((c, i) => map.set(c.step, i));
+    return map;
+  }, [columns]);
+  const lastIsGoal =
+    columns.length > 0 && columns[columns.length - 1].shown.length > 0 && columns[columns.length - 1].shown.every((n) => n.page === goalPath);
+  const totalSteps = Math.max(columns.length, data.totalSteps || 0);
+  const nodeById = useMemo(() => new Map(data.nodes.map((n) => [n.id, n])), [data.nodes]);
 
-  // Picking a path replaces any node highlight; new data resets the view.
+  const pages = useMemo(() => (path ? pathPages(path) : []), [path]);
+  const trace = useMemo(() => tracePath(data, pages), [data, pages]);
+
   useEffect(() => {
     if (path) setHighlight(null);
     setPopover(null);
@@ -211,37 +296,33 @@ function FlowBody({
     setOpen(new Set());
   }, [data]);
 
-  // Open any step whose matched page sits below the top 3, so the path is visible.
+  // Open steps whose extra (returned but grouped) nodes are on the traced path or highlighted.
   const effectiveOpen = useMemo(() => {
     const next = new Set(open);
-    matched.forEach((nodeId, columnIndex) => {
-      const index = columns[columnIndex]?.all.findIndex((n) => n.id === nodeId) ?? -1;
-      if (index >= TOP_PER_STEP) next.add(columnIndex);
-    });
-    if (highlight) {
-      const index = columns[highlight.columnIndex]?.all.findIndex((n) => n.id === highlight.nodeId) ?? -1;
-      if (index >= TOP_PER_STEP) next.add(highlight.columnIndex);
-    }
+    const reveal = (id: string) => {
+      const node = nodeById.get(id);
+      const index = node ? columnOf.get(node.step) : undefined;
+      if (node && index != null && columns[index].extra.some((n) => n.id === id)) next.add(index);
+    };
+    trace.nodes.forEach(reveal);
+    if (highlight) reveal(highlight.id);
     return next;
-  }, [open, matched, highlight, columns]);
-
-  const lastIsGoal = columns.length > 0 && columns[columns.length - 1].all.length > 0 && columns[columns.length - 1].all.every((n) => n.page === goalPath);
+  }, [open, trace.nodes, highlight, nodeById, columnOf, columns]);
 
   const layout = useMemo(() => {
-    const positions = new Map<string, { x: number; y: number; columnIndex: number }>();
+    const positions = new Map<string, { x: number; y: number; column: number }>();
+    const groups: Array<{ column: number; x: number; y: number; grouped: number; extraPages: number; isOpen: boolean }> = [];
     let height = HEAD + NODE_H + PAD;
-    const groups: Array<{ columnIndex: number; x: number; y: number; extra: number; grouped: number; isOpen: boolean }> = [];
 
-    columns.forEach((column, columnIndex) => {
-      const isOpen = effectiveOpen.has(columnIndex);
-      const visible = isOpen ? column.all : column.all.slice(0, TOP_PER_STEP);
-      const x = PAD + columnIndex * COL;
-      visible.forEach((node, row) => positions.set(node.id, { x, y: HEAD + row * ROW, columnIndex }));
-      const extra = Math.max(0, column.all.length - TOP_PER_STEP);
-      const bottom = HEAD + visible.length * ROW;
-      if (extra > 0 || column.grouped > 0) {
-        groups.push({ columnIndex, x, y: bottom, extra, grouped: column.grouped, isOpen });
-        height = Math.max(height, bottom + 34 + (isOpen && extra > 0 && column.grouped > 0 ? 40 : 0) + PAD);
+    columns.forEach((column, index) => {
+      const x = PAD + index * COL;
+      const isOpen = effectiveOpen.has(index);
+      const nodes = isOpen ? [...column.shown, ...column.extra] : column.shown;
+      nodes.forEach((node, row) => positions.set(node.id, { x, y: HEAD + row * ROW, column: index }));
+      const bottom = HEAD + nodes.length * ROW;
+      if (column.grouped > 0 || column.extraPages > 0) {
+        groups.push({ column: index, x, y: bottom, grouped: column.grouped, extraPages: column.extraPages, isOpen });
+        height = Math.max(height, bottom + GROUP_H + PAD);
       } else {
         height = Math.max(height, bottom - (ROW - NODE_H) + PAD);
       }
@@ -251,67 +332,48 @@ function FlowBody({
     return { positions, groups, width, height };
   }, [columns, effectiveOpen]);
 
-  const nodeById = useMemo(() => new Map(data.nodes.map((n) => [n.id, n])), [data.nodes]);
-
-  // Active set for dimming.
   const active = useMemo(() => {
     if (highlight) {
-      const nodes = new Set<string>([highlight.nodeId]);
-      const edges = new Set<string>();
+      const nodes = new Set<string>([highlight.id]);
+      const links = new Set<string>();
       for (const edge of data.edges) {
-        if (edge.fromNodeId === highlight.nodeId || edge.toNodeId === highlight.nodeId) {
-          edges.add(edge.id);
+        if (edge.fromNodeId === highlight.id || edge.toNodeId === highlight.id) {
+          links.add(edge.id);
           nodes.add(edge.fromNodeId);
           nodes.add(edge.toNodeId);
         }
       }
-      return { on: true, nodes, edges, strong: new Set([highlight.nodeId]) };
+      return { on: true, nodes, links, strong: new Set([highlight.id]) };
     }
     if (path) {
-      const nodes = new Set(matched.values());
-      const edges = new Set<string>();
-      for (const edge of data.edges) {
-        const from = layout.positions.get(edge.fromNodeId);
-        const to = layout.positions.get(edge.toNodeId);
-        if (from && to && to.columnIndex === from.columnIndex + 1 && matched.get(from.columnIndex) === edge.fromNodeId && matched.get(to.columnIndex) === edge.toNodeId) {
-          edges.add(edge.id);
-        }
-      }
-      return { on: true, nodes, edges, strong: nodes };
+      const nodes = new Set(trace.nodes);
+      return { on: true, nodes, links: new Set(trace.edges), strong: nodes };
     }
-    return { on: false, nodes: new Set<string>(), edges: new Set<string>(), strong: new Set<string>() };
-  }, [highlight, path, matched, data.edges, layout.positions]);
+    return { on: false, nodes: new Set<string>(), links: new Set<string>(), strong: new Set<string>() };
+  }, [highlight, path, trace, data.edges]);
 
   const links = useMemo(() => {
     const maxSessions = Math.max(1, ...data.edges.map((e) => num(e.sessions)));
     const maxImpact = Math.max(0.0001, ...data.edges.map((e) => num(e.impact)));
-    const drawn: Array<{ edge: BlockFlowEdge; d: string; width: number; color: string; opacity: number; title: string }> = [];
-    for (const edge of data.edges) {
-      const a = layout.positions.get(edge.fromNodeId);
-      const b = layout.positions.get(edge.toNodeId);
-      if (!a || !b || b.columnIndex <= a.columnIndex) continue;
-      const sx = a.x + NODE_W;
-      const sy = a.y + NODE_H / 2;
-      const ex = b.x;
-      const ey = b.y + NODE_H / 2;
-      const mx = (sx + ex) / 2;
-      const isOn = active.edges.has(edge.id);
-      const from = nodeById.get(edge.fromNodeId);
-      const to = nodeById.get(edge.toNodeId);
-      drawn.push({
-        edge,
-        d: `M${sx} ${sy}C${mx} ${sy} ${mx} ${ey} ${ex} ${ey}`,
-        width: 1 + (num(edge.sessions) / maxSessions) * 9,
-        color: impactColor(0.25 + (num(edge.impact) / maxImpact) * 0.75),
-        opacity: active.on ? (isOn ? 0.9 : 0.07) : 0.85,
-        title: `${from?.page ?? "?"} → ${to?.page ?? "?"} · ${formatNumber(num(edge.sessions))} sessions · impact ${num(edge.impact).toFixed(2)}`
-      });
-    }
-    // Draw thin links first so the heaviest journeys sit on top; active ones last.
-    return drawn.sort((p, q) => Number(active.edges.has(p.edge.id)) - Number(active.edges.has(q.edge.id)) || p.width - q.width);
-  }, [data.edges, layout.positions, active, nodeById]);
+    return data.edges
+      .map((edge) => {
+        const a = layout.positions.get(edge.fromNodeId);
+        const b = layout.positions.get(edge.toNodeId);
+        if (!a || !b || b.column <= a.column) return null;
+        const from = nodeById.get(edge.fromNodeId);
+        const to = nodeById.get(edge.toNodeId);
+        return {
+          id: edge.id,
+          d: curve(a, b),
+          width: 1.25 + (num(edge.sessions) / maxSessions) * 6.75,
+          color: impactColor(0.25 + (num(edge.impact) / maxImpact) * 0.75),
+          title: `${from?.page ?? "?"} → ${to?.page ?? "?"} · ${formatNumber(num(edge.sessions))} sessions · impact ${num(edge.impact).toFixed(2)}`
+        };
+      })
+      .filter((link): link is NonNullable<typeof link> => link !== null)
+      .sort((p, q) => Number(active.links.has(p.id)) - Number(active.links.has(q.id)) || p.width - q.width);
+  }, [data.edges, layout.positions, nodeById, active]);
 
-  // Scrubber state follows the scroll position.
   const updateView = useCallback(() => {
     const el = scrollRef.current;
     if (el) setView({ left: el.scrollLeft, width: el.clientWidth, scroll: Math.max(el.scrollWidth, 1) });
@@ -325,15 +387,15 @@ function FlowBody({
     return () => observer.disconnect();
   }, [updateView, layout.width]);
 
-  // Bring the highlighted path or node into view.
+  // Bring the highlighted node or the traced path into view.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const target = highlight ? layout.positions.get(highlight.nodeId) : path ? layout.positions.get([...matched.values()][0] ?? "") : null;
-    if (target) el.scrollTo({ left: Math.max(0, target.x - COL), behavior: "smooth" });
-  }, [highlight, path, matched, layout.positions]);
+    const firstId = highlight ? highlight.id : path ? trace.nodes[0] : undefined;
+    const first = firstId ? layout.positions.get(firstId) : undefined;
+    if (first) el.scrollTo({ left: Math.max(0, first.x - COL), behavior: "smooth" });
+  }, [highlight, path]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Close the popover on Escape and outside clicks (sideways scrolling closes it too, below).
   useEffect(() => {
     if (!popover) return;
     const close = () => setPopover(null);
@@ -358,17 +420,17 @@ function FlowBody({
   const first = Math.min(stepCount, Math.floor(view.left / COL) + 1);
   const last = Math.max(first, Math.min(stepCount, Math.floor((view.left + view.width + 40) / COL)));
   const scrollBy = (dir: number) => scrollRef.current?.scrollBy({ left: dir * COL, behavior: "smooth" });
-  const highlightNode = highlight ? nodeById.get(highlight.nodeId) : null;
-  const matchedSteps = matched.size;
-  const pathPages = path ? path.nodes.filter((n) => n.type !== "entry").map((n) => n.label) : [];
+  const stepLabel = (index: number) => (lastIsGoal && index === columns.length - 1 ? "Goal" : `Step ${columns[index].step}`);
+  const highlightNode = highlight ? nodeById.get(highlight.id) : null;
+  const tracedPages = trace.nodes.map((id) => nodeById.get(id)?.page ?? "");
 
   return (
     <div className="tkp-flow-wrap" ref={wrapRef}>
-      {highlightNode ? (
+      {highlightNode && highlight ? (
         <div className="tkp-flow-banner" role="status">
           <span className="tkp-pill tone-blue">Highlight</span>
           <p>
-            Highlighting journeys through <b>{blockLabel(highlightNode)}</b> on <b>{highlightNode.page}</b> at step {columns[highlight!.columnIndex]?.step}.
+            Highlighting journeys through <b>{blockLabel(highlightNode)}</b> on <b>{highlightNode.page}</b> at {stepLabel(highlight.column).toLowerCase()}.
           </p>
           <button type="button" className="tkp-link-button" onClick={() => setHighlight(null)}>
             Clear highlight
@@ -378,14 +440,22 @@ function FlowBody({
         <div className="tkp-flow-banner" role="status">
           <span className="tkp-pill tone-blue">Path {path.rank}</span>
           <p>
-            {matchedSteps > 0 ? (
+            {trace.nodes.length === 0 ? (
+              <>None of this path’s pages are in the journey flow for these filters.</>
+            ) : trace.nodes.length === pages.length ? (
               <>
-                Showing journeys that follow <b>{pathPages.join(" › ")}</b>
-                {matchedSteps < pathPages.length ? ` (${matchedSteps} of ${pathPages.length} steps are in this flow)` : ""}.
+                Following <b>{pages.join(" › ")}</b> through the flow’s own links.
+              </>
+            ) : trace.nodes.length === 1 ? (
+              <>
+                The flow has <b>{tracedPages[0]}</b> from this path, but doesn’t link it to the path’s other pages.
               </>
             ) : (
-              <>This path’s pages aren’t in the journey flow for these filters.</>
+              <>
+                The flow links <b>{tracedPages.join(" › ")}</b>, {trace.nodes.length} of this path’s {pages.length} pages.
+              </>
             )}
+            {filtered ? " Top converting paths covers all users and sources, so with a segment or source channel set some of its journeys may not be in the flow." : ""}
           </p>
           <button type="button" className="tkp-link-button" onClick={onClearPath}>
             Clear
@@ -404,15 +474,22 @@ function FlowBody({
         <div className="tkp-flow-canvas" style={{ width: layout.width, height: layout.height }}>
           <svg className="tkp-flow-edges" width={layout.width} height={layout.height} aria-hidden="true">
             {links.map((link) => (
-              <path key={link.edge.id} d={link.d} stroke={link.color} strokeOpacity={link.opacity} strokeWidth={link.width.toFixed(1)} fill="none">
+              <path
+                key={link.id}
+                d={link.d}
+                stroke={link.color}
+                strokeOpacity={active.on ? (active.links.has(link.id) ? 0.9 : 0.07) : 0.85}
+                strokeWidth={link.width.toFixed(1)}
+                fill="none"
+              >
                 <title>{link.title}</title>
               </path>
             ))}
           </svg>
 
-          {columns.map((column, columnIndex) => (
-            <div key={`h-${column.step}`} className="tkp-flow-step" style={{ left: PAD + columnIndex * COL }}>
-              {lastIsGoal && columnIndex === columns.length - 1 ? "Goal" : `Step ${column.step}`}
+          {columns.map((_, index) => (
+            <div key={`h-${index}`} className="tkp-flow-step" style={{ left: PAD + index * COL }}>
+              {stepLabel(index)}
             </div>
           ))}
 
@@ -420,15 +497,14 @@ function FlowBody({
             const node = nodeById.get(id);
             if (!node) return null;
             const isGoal = node.page === goalPath;
-            const isStrong = active.strong.has(id);
             const dim = active.on && !active.nodes.has(id);
             return (
               <button
                 key={id}
                 type="button"
-                className={`tkp-flow-node${isGoal ? " is-goal" : ""}${isStrong ? " is-on" : ""}${dim ? " is-dim" : ""}`}
+                className={`tkp-flow-node${isGoal ? " is-goal" : ""}${active.strong.has(id) ? " is-on" : ""}${dim ? " is-dim" : ""}`}
                 style={{ left: pos.x, top: pos.y, width: NODE_W, height: NODE_H }}
-                aria-label={`${node.page}, ${blockLabel(node)}, step ${node.step}: ${metricText(node, metric)}`}
+                aria-label={`${node.page}, ${blockLabel(node)}, ${stepLabel(pos.column)}: ${metricText(node, metric)}`}
                 onClick={(event) => {
                   const rect = event.currentTarget.getBoundingClientRect();
                   const wrap = wrapRef.current?.getBoundingClientRect();
@@ -438,7 +514,7 @@ function FlowBody({
                       ? null
                       : {
                           node,
-                          columnIndex: pos.columnIndex,
+                          column: pos.column,
                           left: Math.max(0, Math.min(rect.left - wrap.left, wrap.width - 300)),
                           top: rect.bottom - wrap.top + 8,
                           scrollLeft: scrollRef.current?.scrollLeft ?? 0
@@ -458,54 +534,48 @@ function FlowBody({
             );
           })}
 
-          {layout.groups.map((group) =>
-            group.extra > 0 ? (
-              <button
-                key={`g-${group.columnIndex}`}
-                type="button"
-                className="tkp-flow-group"
+          {layout.groups.map((group) => {
+            const count = Math.max(group.grouped, group.extraPages);
+            if (group.extraPages > 0) {
+              return (
+                <button
+                  key={`g-${group.column}`}
+                  type="button"
+                  className="tkp-flow-group"
+                  style={{ left: group.x, top: group.y, width: NODE_W }}
+                  aria-expanded={group.isOpen}
+                  onClick={() =>
+                    setOpen((current) => {
+                      const next = new Set(current);
+                      if (next.has(group.column)) next.delete(group.column);
+                      else next.add(group.column);
+                      return next;
+                    })
+                  }
+                >
+                  {group.isOpen ? "Show fewer pages" : `+ ${formatNumber(count)} more pages`}
+                </button>
+              );
+            }
+            // The model grouped these pages and didn't send them, so there is nothing
+            // connected to reveal here: point to the full page list instead.
+            return (
+              <Link
+                key={`g-${group.column}`}
+                className="tkp-flow-group is-link"
                 style={{ left: group.x, top: group.y, width: NODE_W }}
-                aria-expanded={group.isOpen}
-                onClick={() =>
-                  setOpen((current) => {
-                    const next = new Set(current);
-                    if (group.isOpen) next.delete(group.columnIndex);
-                    else next.add(group.columnIndex);
-                    return next;
-                  })
-                }
+                to="/dashboard/pages"
+                title="The model groups these pages and doesn't send them with the flow. See every page in Page level attribution."
               >
-                {group.isOpen ? "Show top 3 only" : `+ ${formatNumber(group.extra + group.grouped)} more pages`}
-              </button>
-            ) : null
-          )}
-
-          {layout.groups.map((group) =>
-            group.extra > 0 && group.isOpen && group.grouped > 0 ? (
-              <div
-                key={`gs-${group.columnIndex}`}
-                className="tkp-flow-group is-static"
-                style={{ left: group.x, top: group.y + 40, width: NODE_W }}
-                title="The report groups these pages and doesn’t list them"
-              >
-                + {formatNumber(group.grouped)} more grouped by the report
-              </div>
-            ) : group.extra === 0 ? (
-              <div
-                key={`g-${group.columnIndex}`}
-                className="tkp-flow-group is-static"
-                style={{ left: group.x, top: group.y, width: NODE_W }}
-                title="The report groups these pages and doesn’t list them"
-              >
-                + {formatNumber(group.grouped)} more pages
-              </div>
-            ) : null
-          )}
+                + {formatNumber(count)} more pages <span aria-hidden>→</span>
+              </Link>
+            );
+          })}
         </div>
       </div>
 
       <div className="tkp-flow-scrubber">
-        <button type="button" onClick={() => scrollBy(-1)} disabled={view.left <= 0} aria-label="Scroll journey left">
+        <button type="button" onClick={() => scrollBy(-1)} disabled={view.left <= 0} aria-label="Previous steps">
           ‹
         </button>
         <div
@@ -518,17 +588,17 @@ function FlowBody({
           }}
         >
           <span className="tkp-flow-thumb" style={{ left: `${(view.left / view.scroll) * 100}%`, width: `${Math.min(100, (view.width / view.scroll) * 100)}%` }} />
-          {columns.map((column, index) => (
-            <span key={`t-${column.step}`} className="tkp-flow-tick" style={{ left: `${((index + 0.5) / stepCount) * 100}%` }}>
-              {lastIsGoal && index === stepCount - 1 ? "Goal" : `Step ${column.step}`}
+          {columns.map((_, index) => (
+            <span key={`t-${index}`} className="tkp-flow-tick" style={{ left: `${((index + 0.5) / stepCount) * 100}%` }}>
+              {stepLabel(index)}
             </span>
           ))}
         </div>
-        <button type="button" onClick={() => scrollBy(1)} disabled={view.left + view.width >= view.scroll - 1} aria-label="Scroll journey right">
+        <button type="button" onClick={() => scrollBy(1)} disabled={view.left + view.width >= view.scroll - 1} aria-label="Next steps">
           ›
         </button>
         <span className="tkp-flow-range">
-          Steps {first}–{last} of {stepCount}
+          Steps {first}–{last} of {formatNumber(totalSteps)}
         </span>
       </div>
 
@@ -544,7 +614,7 @@ function FlowBody({
         </span>
         <span>
           <i className="tkp-flow-grouped" aria-hidden />
-          Grouped pages (click to expand)
+          Grouped pages
         </span>
       </div>
 
@@ -572,7 +642,7 @@ function FlowBody({
               className="tkp-link-button"
               onClick={() => {
                 onClearPath();
-                setHighlight({ nodeId: popover.node.id, columnIndex: popover.columnIndex });
+                setHighlight({ id: popover.node.id, column: popover.column });
                 setPopover(null);
               }}
             >
@@ -583,4 +653,13 @@ function FlowBody({
       ) : null}
     </div>
   );
+}
+
+function curve(a: { x: number; y: number }, b: { x: number; y: number }): string {
+  const sx = a.x + NODE_W;
+  const sy = a.y + NODE_H / 2;
+  const ex = b.x;
+  const ey = b.y + NODE_H / 2;
+  const mx = (sx + ex) / 2;
+  return `M${sx} ${sy}C${mx} ${sy} ${mx} ${ey} ${ex} ${ey}`;
 }

@@ -1966,3 +1966,6 @@ a.tkp-chip-button {
 .tkp-flow-banner button,
 .tkp-foot-actions .tkp-link-button,
 .tkp-insight-action a { font-size: 13px; }
+
+a.tkp-flow-group.is-link { align-items: center; display: flex; gap: 6px; text-decoration: none; }
+a.tkp-flow-group.is-link span { margin-left: auto; }

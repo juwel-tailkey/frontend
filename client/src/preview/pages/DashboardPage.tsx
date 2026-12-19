@@ -224,6 +224,7 @@ function JourneyOverviewReport({ projectId, goalPath }: { projectId: number; goa
         onSourceChannelChange={setSourceChannel}
         path={pathFilter}
         onClearPath={() => setPathFilter(null)}
+        filtered={Boolean(segmentId || sourceChannel)}
       />
 
       <PageImpactCard state={impact} rows={impactRows} goalPath={goalPath} />
