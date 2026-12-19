@@ -1325,3 +1325,266 @@ a.tkp-chip-button {
   color: #3b6cff;
   text-decoration: underline;
 }
+
+/* ---------- Segment inputs ---------- */
+
+.tkp-seg-head {
+  align-items: end;
+  grid-template-columns: minmax(0, 420px) auto;
+  margin-bottom: 18px;
+}
+
+.tkp-seg-colours {
+  display: grid;
+  gap: 6px;
+}
+
+.tkp-seg-colours > span {
+  color: #52606d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tkp-seg-colours > div {
+  display: flex;
+  gap: 6px;
+  min-height: 40px;
+  align-items: center;
+}
+
+.tkp-seg-colours button {
+  border: 2px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px #d5dde5;
+  cursor: pointer;
+  height: 22px;
+  width: 22px;
+}
+
+.tkp-seg-colours button.is-on {
+  box-shadow: 0 0 0 2px #1f2a44;
+}
+
+.tkp-seg-label {
+  color: #52606d;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.tkp-conds {
+  display: grid;
+  gap: 10px;
+}
+
+.tkp-cond {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 50px minmax(120px, 1fr) minmax(130px, 1fr) minmax(120px, 1fr) 30px;
+}
+
+.tkp-cond select,
+.tkp-cond input {
+  background: #fff;
+  border: 1px solid #d5dde5;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.tkp-cond select:focus,
+.tkp-cond input:focus,
+.tkp-form input:focus {
+  border-color: #3b6cff;
+  outline: none;
+}
+
+.tkp-cond-help {
+  color: #8b95a1;
+  display: block;
+  font-size: 12px;
+  margin: 4px 0 0 58px;
+}
+
+.tkp-cond-help.is-error,
+.tkp-form-error {
+  color: #b42323;
+}
+
+.tkp-form-error {
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+
+.tkp-cond input.is-error,
+.tkp-form input.is-error {
+  border-color: #dc3c3d;
+}
+
+.tkp-cond-add {
+  margin: 12px 0 0 58px;
+}
+
+.tkp-seg-actions {
+  align-items: center;
+  border-top: 1px solid #eef1f5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 16px;
+}
+
+.tkp-seg-actions .tkp-danger {
+  margin-right: auto;
+}
+
+.tkp-link-button.tkp-danger { color: #b42323; }
+.tkp-link-button.tkp-plain { color: #1f2933; }
+.tkp-link-button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.tkp-estimate small {
+  color: #8b95a1;
+  font-size: 12px;
+}
+
+.tkp-estimate-num {
+  color: #1f2933;
+  display: block;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 2px 0 4px;
+}
+
+.tkp-estimate-num.tkp-muted {
+  color: #9aa4af;
+  font-size: 20px;
+}
+
+.tkp-estimate-bar {
+  height: 8px;
+  margin: 14px 0 18px;
+}
+
+.tkp-estimate-warn {
+  align-items: flex-start;
+}
+
+.tkp-estimate-warn b {
+  font-size: 13px;
+}
+
+.tkp-seg-name {
+  align-items: center;
+  display: inline-flex;
+  font-weight: 700;
+  gap: 8px;
+}
+
+.tkp-seg-name i {
+  border-radius: 999px;
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+}
+
+.tkp-row-actions {
+  display: inline-flex;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.tkp-modal-backdrop {
+  align-items: center;
+  background: rgba(17, 24, 39, 0.4);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 20px;
+  position: fixed;
+  z-index: 50;
+}
+
+.tkp-modal {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(16, 24, 40, 0.25);
+  max-width: 440px;
+  padding: 22px 24px;
+  width: 100%;
+}
+
+.tkp-modal h3 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+.tkp-modal p {
+  color: #52606d;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.tkp-modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.tkp-danger-button {
+  background: #dc3c3d !important;
+  border-color: #dc3c3d !important;
+}
+
+@media (max-width: 720px) {
+  .tkp-seg-head,
+  .tkp-cond {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tkp-cond-help,
+  .tkp-cond-add {
+    margin-left: 0;
+  }
+}
+
+.tkp-seg-actions button,
+.tkp-modal-actions button,
+.tkp-cond-add {
+  font-size: 14px;
+}
+
+.tkp-seg-actions .primary-button,
+.tkp-seg-actions .secondary-button,
+.tkp-modal-actions .primary-button,
+.tkp-modal-actions .secondary-button {
+  border-radius: 8px;
+  min-height: 40px;
+}
+
+.tkp-seg-actions .secondary-button,
+.tkp-modal-actions .secondary-button {
+  background: #fff;
+  border: 1px solid #d5dde5;
+  color: #1f2933;
+}
+
+.tkp-seg-actions .secondary-button:hover,
+.tkp-modal-actions .secondary-button:hover {
+  border-color: #3b6cff;
+  color: #3b6cff;
+}
+
+.tkp-page .primary-button:disabled,
+.tkp-seg-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

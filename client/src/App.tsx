@@ -21,6 +21,7 @@ import { ProjectsPage } from "./pages/ProjectsPage";
 import { SegmentInputsPage } from "./pages/SegmentInputsPage";
 import { SetupPage } from "./pages/SetupPage";
 import { PREVIEW_SCREENS } from "./preview/flag";
+import { PreviewSegmentInputsPage } from "./preview/pages/SegmentInputsPage";
 import { previewRoutes } from "./preview/routes";
 
 export function App() {
@@ -42,7 +43,10 @@ export function App() {
               <Route path="/dashboard/audience-flow-report" element={<AudienceFlowReportPage />} />
               <Route path="/dashboard/page-level-attribution" element={<PageLevelAttributionPage />} />
               <Route path="/dashboard/performance" element={<PerformanceDataPage />} />
-              <Route path="/dashboard/segment-inputs" element={<SegmentInputsPage />} />
+              <Route
+                path="/dashboard/segment-inputs"
+                element={PREVIEW_SCREENS ? <PreviewSegmentInputsPage /> : <SegmentInputsPage />}
+              />
               <Route path="/dashboard/projects" element={<ProjectsPage />} />
               <Route path="/dashboard/projects/new" element={<ProjectFormPage />} />
               <Route path="/dashboard/projects/:id/edit" element={<ProjectFormPage />} />
