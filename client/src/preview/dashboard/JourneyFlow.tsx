@@ -21,9 +21,10 @@ import type { ReportState } from "../useReport";
  *  - a choice of node figure (the model's choice is the default)
  *  - following a converting path by walking the flow's own links, page by page,
  *    without assuming a path's k-th page sits at step k
- *  - "+ N more pages" reveals a step's extra pages only when the response
- *    includes them (they arrive with their links); otherwise it opens the
- *    full page list in Page level attribution.
+ *  - each step starts with its first 3 rows, as on the live dashboard;
+ *    "+ N more" reveals the rest of what the response sent for that step,
+ *    with their links. Pages the model grouped and didn't send link to the
+ *    full page list in Page level attribution instead.
  */
 
 const COL = 260; // column pitch
@@ -33,6 +34,8 @@ const ROW = 74; // row pitch
 const HEAD = 28; // step label height
 const PAD = 12;
 const GROUP_H = 32;
+/** Rows each step shows before it's expanded, as on the live dashboard. */
+const STARTING_ROWS = 3;
 
 type NodeMetric = "sessions" | "ctr" | "attributionValue" | "impact";
 
@@ -78,10 +81,11 @@ function formatGoalRate(rate: number): string {
 
 type Column = {
   step: number;
-  shown: BlockFlowNode[]; // nodes of the pages the model lists as visible
-  extra: BlockFlowNode[]; // nodes of further pages the response happens to include
-  extraPages: number;
-  grouped: number; // the model's count of grouped pages
+  shown: BlockFlowNode[]; // the first rows, in the model's order
+  extra: BlockFlowNode[]; // the rest of the rows the response sent for this step
+  extraPages: number; // pages among the extra rows that aren't already shown
+  extraBlocks: number; // extra rows for pages that are already shown
+  grouped: number; // the model's count of grouped pages it didn't send
 };
 
 function columnsFor(data: BlockFlowResponse): Column[] {
@@ -98,15 +102,16 @@ function columnsFor(data: BlockFlowResponse): Column[] {
       const info = data.steps.find((s) => s.step === step);
       // Same order as the current flow: the model's own order within a step.
       const nodes = (byStep.get(step) ?? []).slice().sort((a, b) => a.order - b.order);
-      const pages = [...new Set(nodes.map((n) => n.page))];
-      // The current flow draws every node it gets. Only when the response holds more
-      // pages than the model calls visible are the rest kept behind "+ N more pages".
-      const visible = info && info.visiblePages > 0 && pages.length > info.visiblePages ? new Set(pages.slice(0, info.visiblePages)) : new Set(pages);
+      const shown = nodes.slice(0, STARTING_ROWS);
+      const extra = nodes.slice(STARTING_ROWS);
+      const shownPages = new Set(shown.map((n) => n.page));
+      const newPages = new Set(extra.filter((n) => !shownPages.has(n.page)).map((n) => n.page));
       return {
         step,
-        shown: nodes.filter((n) => visible.has(n.page)),
-        extra: nodes.filter((n) => !visible.has(n.page)),
-        extraPages: pages.length - visible.size,
+        shown,
+        extra,
+        extraPages: newPages.size,
+        extraBlocks: extra.filter((n) => shownPages.has(n.page)).length,
         grouped: Math.max(0, info?.groupedPages ?? 0)
       };
     });
@@ -243,7 +248,7 @@ export function JourneyFlowCard({
       <footer className="page-impact-footer">
         <p>
           {SOURCE}
-          {last.perStep ? ` · Top ${formatNumber(last.perStep)} pages per step; the rest are grouped` : ""}
+          {` · Top ${STARTING_ROWS} rows per step; the rest are grouped`}
         </p>
       </footer>
     </section>
@@ -311,7 +316,7 @@ function FlowBody({
 
   const layout = useMemo(() => {
     const positions = new Map<string, { x: number; y: number; column: number }>();
-    const groups: Array<{ column: number; x: number; y: number; grouped: number; extraPages: number; isOpen: boolean }> = [];
+    const groups: Array<{ column: number; x: number; y: number; grouped: number; extraRows: number; extraPages: number; extraBlocks: number; isOpen: boolean }> = [];
     let height = HEAD + NODE_H + PAD;
 
     columns.forEach((column, index) => {
@@ -320,9 +325,19 @@ function FlowBody({
       const nodes = isOpen ? [...column.shown, ...column.extra] : column.shown;
       nodes.forEach((node, row) => positions.set(node.id, { x, y: HEAD + row * ROW, column: index }));
       const bottom = HEAD + nodes.length * ROW;
-      if (column.grouped > 0 || column.extraPages > 0) {
-        groups.push({ column: index, x, y: bottom, grouped: column.grouped, extraPages: column.extraPages, isOpen });
-        height = Math.max(height, bottom + GROUP_H + PAD);
+      if (column.grouped > 0 || column.extra.length > 0) {
+        groups.push({
+          column: index,
+          x,
+          y: bottom,
+          grouped: column.grouped,
+          extraRows: column.extra.length,
+          extraPages: column.extraPages,
+          extraBlocks: column.extraBlocks,
+          isOpen
+        });
+        const both = column.extra.length > 0 && column.grouped > 0 && isOpen;
+        height = Math.max(height, bottom + GROUP_H + (both ? GROUP_H + 8 : 0) + PAD);
       } else {
         height = Math.max(height, bottom - (ROW - NODE_H) + PAD);
       }
@@ -364,6 +379,8 @@ function FlowBody({
         const to = nodeById.get(edge.toNodeId);
         return {
           id: edge.id,
+          from: edge.fromNodeId,
+          to: edge.toNodeId,
           d: curve(a, b),
           width: 1.25 + (num(edge.sessions) / maxSessions) * 6.75,
           color: impactColor(0.25 + (num(edge.impact) / maxImpact) * 0.75),
@@ -476,6 +493,8 @@ function FlowBody({
             {links.map((link) => (
               <path
                 key={link.id}
+                data-from={link.from}
+                data-to={link.to}
                 d={link.d}
                 stroke={link.color}
                 strokeOpacity={active.on ? (active.links.has(link.id) ? 0.9 : 0.07) : 0.85}
@@ -502,6 +521,7 @@ function FlowBody({
               <button
                 key={id}
                 type="button"
+                data-node={id}
                 className={`tkp-flow-node${isGoal ? " is-goal" : ""}${active.strong.has(id) ? " is-on" : ""}${dim ? " is-dim" : ""}`}
                 style={{ left: pos.x, top: pos.y, width: NODE_W, height: NODE_H }}
                 aria-label={`${node.page}, ${blockLabel(node)}, ${stepLabel(pos.column)}: ${metricText(node, metric)}`}
@@ -535,11 +555,30 @@ function FlowBody({
           })}
 
           {layout.groups.map((group) => {
-            const count = Math.max(group.grouped, group.extraPages);
-            if (group.extraPages > 0) {
-              return (
+            // Pages the model grouped and didn't send can't be drawn with links, so
+            // they point to the full page list instead.
+            const groupedLink = (top: number) => (
+              <Link
+                key={`gl-${group.column}`}
+                className="tkp-flow-group is-link"
+                style={{ left: group.x, top, width: NODE_W }}
+                to="/dashboard/pages"
+                title="The model groups these pages and doesn't send them with the flow. See every page in Page level attribution."
+              >
+                + {formatNumber(group.grouped)} more {group.grouped === 1 ? "page" : "pages"} <span aria-hidden>→</span>
+              </Link>
+            );
+            if (group.extraRows === 0) return groupedLink(group.y);
+            const pages = group.extraPages + group.grouped;
+            const label =
+              pages > 0 && group.extraBlocks > 0
+                ? `+ ${formatNumber(pages)} more pages, ${formatNumber(group.extraBlocks)} ${group.extraBlocks === 1 ? "block" : "blocks"}`
+                : pages > 0
+                  ? `+ ${formatNumber(pages)} more ${pages === 1 ? "page" : "pages"}`
+                  : `+ ${formatNumber(group.extraBlocks)} more ${group.extraBlocks === 1 ? "block" : "blocks"}`;
+            return (
+              <div key={`g-${group.column}`}>
                 <button
-                  key={`g-${group.column}`}
                   type="button"
                   className="tkp-flow-group"
                   style={{ left: group.x, top: group.y, width: NODE_W }}
@@ -553,22 +592,10 @@ function FlowBody({
                     })
                   }
                 >
-                  {group.isOpen ? "Show fewer pages" : `+ ${formatNumber(count)} more pages`}
+                  {group.isOpen ? `Show top ${STARTING_ROWS} only` : label}
                 </button>
-              );
-            }
-            // The model grouped these pages and didn't send them, so there is nothing
-            // connected to reveal here: point to the full page list instead.
-            return (
-              <Link
-                key={`g-${group.column}`}
-                className="tkp-flow-group is-link"
-                style={{ left: group.x, top: group.y, width: NODE_W }}
-                to="/dashboard/pages"
-                title="The model groups these pages and doesn't send them with the flow. See every page in Page level attribution."
-              >
-                + {formatNumber(count)} more pages <span aria-hidden>→</span>
-              </Link>
+                {group.isOpen && group.grouped > 0 ? groupedLink(group.y + GROUP_H + 8) : null}
+              </div>
             );
           })}
         </div>
