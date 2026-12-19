@@ -11,6 +11,8 @@ import type {
 } from "../../types";
 import { Pill } from "../ui";
 import { useAudienceEstimate } from "./estimate";
+import { GeoCombobox } from "./GeoCombobox";
+import { useCityOptions, useCountryOptions, type GeoOptions } from "./geoValues";
 
 /* The four attributes are what the GA4 export gives us (see SegmentService::ATTRIBUTES). */
 
@@ -28,8 +30,8 @@ const OPERATOR_SYMBOL: Record<SegmentConditionOperator, string> = { ">": ">", ">
 const ATTRIBUTE_HELP: Record<SegmentConditionAttribute, string> = {
   sessions: "Sessions the person had in the report’s date range",
   device_type: "Device used in the session",
-  country: "Country as GA4 records it, e.g. Japan, United States",
-  city: "City as GA4 records it, e.g. Tokyo, London"
+  country: "Countries from your GA4 data are listed first, with sessions",
+  city: "Cities from your GA4 data, narrowed to the country you picked"
 };
 
 const ATTRIBUTE_SHORT: Record<SegmentConditionAttribute, string> = {
@@ -130,6 +132,9 @@ export const SegmentBuilder = /* @__PURE__ */ forwardRef<HTMLInputElement, Props
   const complete = Object.keys(problems.rows).length === 0;
   const payloadConditions = useMemo(() => (complete ? toPayload(conditions) : null), [complete, conditions]);
   const estimate = useAudienceEstimate(payloadConditions);
+  const countryOptions = useCountryOptions();
+  // Cities are narrowed to the country the segment already picks, if any.
+  const countryScope = conditions.find((c) => c.attribute === "country" && c.operator === "=" && c.value.trim())?.value.trim() ?? null;
 
   function update(index: number, patch: Partial<DraftCondition>) {
     setConditions((list) =>
@@ -232,7 +237,24 @@ export const SegmentBuilder = /* @__PURE__ */ forwardRef<HTMLInputElement, Props
                       </option>
                     ))}
                   </select>
-                  {def.valueType === "select" ? (
+                  {condition.attribute === "country" ? (
+                    <GeoCombobox
+                      kind="country"
+                      ariaLabel="Country"
+                      value={condition.value}
+                      onChange={(value) => update(index, { value })}
+                      options={countryOptions}
+                      invalid={Boolean(rowProblem)}
+                      placeholder="Choose a country"
+                    />
+                  ) : condition.attribute === "city" ? (
+                    <CityValue
+                      value={condition.value}
+                      onChange={(value) => update(index, { value })}
+                      country={countryScope}
+                      invalid={Boolean(rowProblem)}
+                    />
+                  ) : def.valueType === "select" ? (
                     <select aria-label="Value" value={condition.value} onChange={(e) => update(index, { value: e.target.value })}>
                       {def.options?.map((o) => (
                         <option key={o.value} value={o.value}>
@@ -350,5 +372,32 @@ function EstimateCard({ state }: { state: ReturnType<typeof useAudienceEstimate>
         <p className="tkp-muted">Estimating…</p>
       )}
     </section>
+  );
+}
+
+function CityValue({
+  value,
+  onChange,
+  country,
+  invalid
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  country: string | null;
+  invalid: boolean;
+}) {
+  const [search, setSearch] = useState("");
+  const options: GeoOptions = useCityOptions(country, search);
+  return (
+    <GeoCombobox
+      kind="city"
+      ariaLabel="City"
+      value={value}
+      onChange={onChange}
+      options={options}
+      onSearch={setSearch}
+      invalid={invalid}
+      placeholder={country ? `Choose a city in ${country}` : "Choose a city"}
+    />
   );
 }
