@@ -20,9 +20,8 @@ import {
   usePaged
 } from "../ui";
 
-export function pageDetailLink(path: string): string {
-  return `/dashboard/pages/detail?path=${encodeURIComponent(path)}`;
-}
+export { pageDetailHref as pageDetailLink } from "../links";
+import { pageDetailHref as pageDetailLink } from "../links";
 
 export function PageLevelPage() {
   return <PreviewPage>{(project) => <PageLevelReport projectId={project.id} goalPath={project.goal.path} />}</PreviewPage>;

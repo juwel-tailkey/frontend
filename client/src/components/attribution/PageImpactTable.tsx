@@ -1,6 +1,9 @@
 import type { PageImpactLevel, PageImpactReportResponse } from "../../types";
 import { formatNumber } from "../../utils/format";
 import { usePagination } from "../../hooks/usePagination";
+import { Link } from "react-router-dom";
+import { PREVIEW_SCREENS } from "../../preview/flag";
+import { pageDetailHref } from "../../preview/links";
 
 type PageImpactTableProps = {
   data: PageImpactReportResponse;
@@ -64,7 +67,13 @@ export function PageImpactTable({ data }: PageImpactTableProps) {
                 <tr key={`${row.rank}-${row.pageName}`}>
                   <td className="page-impact-rank">{row.rank}</td>
                   <td className="page-impact-page" title={row.pageName}>
-                    {row.pageName}
+                    {PREVIEW_SCREENS ? (
+                      <Link className="tkp-drill" to={pageDetailHref(row.pageName)}>
+                        {row.pageName}
+                      </Link>
+                    ) : (
+                      row.pageName
+                    )}
                   </td>
                   <td>
                     <ScoreBar value={row.removalEffect} />

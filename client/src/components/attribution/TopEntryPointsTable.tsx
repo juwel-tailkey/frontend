@@ -1,6 +1,9 @@
 import type { EntryPointRow, EntryPointSource, EntryPointsReportResponse } from "../../types";
 import { formatNumber } from "../../utils/format";
 import { usePagination } from "../../hooks/usePagination";
+import { Link } from "react-router-dom";
+import { PREVIEW_SCREENS } from "../../preview/flag";
+import { pageDetailHref } from "../../preview/links";
 
 type TopEntryPointsTableProps = {
   data: EntryPointsReportResponse;
@@ -63,7 +66,13 @@ export function TopEntryPointsTable({ data }: TopEntryPointsTableProps) {
                 <tr key={`${row.rank}-${row.pageName}`}>
                   <td className="perf-rank">{row.rank}</td>
                   <td className="perf-page" title={row.pageName}>
-                    {row.pageName}
+                    {PREVIEW_SCREENS ? (
+                      <Link className="tkp-drill" to={pageDetailHref(row.pageName)}>
+                        {row.pageName}
+                      </Link>
+                    ) : (
+                      row.pageName
+                    )}
                   </td>
                   <td>{formatNumber(row.sessions)}</td>
                   <td>

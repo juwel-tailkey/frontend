@@ -137,9 +137,11 @@ export function FilterBar({
   segmentId,
   onSegmentChange,
   extra,
-  onReset
+  onReset,
+  showCompare = true
 }: {
   goalPath: string;
+  showCompare?: boolean;
   segments?: SegmentRecord[];
   segmentId?: string;
   onSegmentChange?: (value: string) => void;
@@ -162,12 +164,14 @@ export function FilterBar({
           <DateRangePicker value={dateRange} onChange={setDateRange} formatLabel={formatChipRange} />
         </span>
       </div>
-      <div className="overview-chip">
-        <span className="overview-chip-copy">
-          <span className="overview-chip-label">Compare to</span>
-          <span className="overview-chip-value">Previous period</span>
-        </span>
-      </div>
+      {showCompare ? (
+        <div className="overview-chip">
+          <span className="overview-chip-copy">
+            <span className="overview-chip-label">Compare to</span>
+            <span className="overview-chip-value">Previous period</span>
+          </span>
+        </div>
+      ) : null}
       {segments && onSegmentChange ? (
         <FilterDropdown
           appearance="chip"
@@ -326,6 +330,26 @@ export function NotYetAvailable({ title, description, needs }: { title: string; 
       </p>
     </section>
   );
+}
+
+/**
+ * Shown above a screen whose figures are examples because the back end
+ * doesn't produce them yet. `needs` names the report slug or endpoint.
+ */
+export function SampleBanner({ needs }: { needs: string }) {
+  return (
+    <div className="tkp-sample-banner" role="note">
+      <span className="tkp-missing-pill">Sample data</span>
+      <p>
+        These are example figures. The back end doesn’t produce this yet; once <code>{needs}</code> exists, real data replaces them
+        with no front-end change.
+      </p>
+    </div>
+  );
+}
+
+export function Pill({ children, tone = "plain" }: { children: ReactNode; tone?: string }) {
+  return <span className={`tkp-pill tone-${tone}`}>{children}</span>;
 }
 
 /* ---------- Table bits ---------- */

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { generateAndAwaitReport } from "../api/reportGenerator";
 import { fetchSegments } from "../api/segments";
@@ -22,6 +22,8 @@ import type {
 } from "../types";
 import { formatNumber } from "../utils/format";
 import { formatDateRangeLabel, getDefaultDateRange, type DateRange } from "../utils/dateRange";
+import { PREVIEW_SCREENS } from "../preview/flag";
+import { channelHref } from "../preview/links";
 
 function toSegmentId(value: string): number | null {
   return value ? Number(value) : null;
@@ -101,6 +103,7 @@ function sourceKey(row: SourceTrafficRow): string {
 export function PerformanceDataPage() {
   const { activeProject, loading: activeProjectLoading } = useActiveProject();
   const { dateRange, setDateRange } = useDateRange();
+  const navigate = useNavigate();
   const summary = useDashboardSummary(
     activeProject?.id ?? null,
     dateRange,
@@ -479,6 +482,10 @@ export function PerformanceDataPage() {
   }
 
   function showSourceDetail() {
+    if (PREVIEW_SCREENS && topSource) {
+      navigate(channelHref(topSource.source, topSource.medium));
+      return;
+    }
     document.getElementById("source-traffic")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
