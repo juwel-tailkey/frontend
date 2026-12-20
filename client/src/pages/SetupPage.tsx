@@ -55,7 +55,7 @@ export function SetupPage() {
       .then((state) => {
         if (isMounted) {
           if (state.completed) {
-            navigate("/dashboard", { replace: true });
+            navigate("/dashboard/projects", { replace: true });
             return;
           }
           setSetup(state);
@@ -76,7 +76,9 @@ export function SetupPage() {
     return () => {
       isMounted = false;
     };
-  }, [requestedStep, stepParam, refreshBilling, refreshProject, navigate]);
+    // Refresh helpers are invoked after load; they must not retrigger this fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedStep, stepParam, navigate]);
 
   async function goToStep(step: number) {
     const nextStep = clampStep(step);
@@ -131,7 +133,7 @@ export function SetupPage() {
         const nextState = await completeSetup();
         setSetup(nextState);
         await refreshProject();
-        navigate("/dashboard/projects");
+        navigate("/dashboard/projects", { replace: true });
       }
     } catch (nextError: unknown) {
       setError(nextError instanceof Error ? nextError.message : "Unable to save setup.");
