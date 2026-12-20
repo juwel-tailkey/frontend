@@ -6,6 +6,7 @@ export interface BillingStatus {
   access: boolean;
   needsProject: boolean;
   status: BillingStatusName;
+  trialDays: number;
   trialEndsAt: string | null;
   daysLeft: number | null;
   planName: string | null;
@@ -63,6 +64,10 @@ export interface BillingSummary extends BillingStatus {
 
 export function fetchBillingStatus(): Promise<BillingStatus> {
   return authFetchJson<BillingStatus>("/api/billing/status");
+}
+
+export function startTrial(): Promise<BillingStatus> {
+  return authFetchJson<BillingStatus>("/api/billing/trial", { method: "POST" });
 }
 
 export function fetchBillingSummary(): Promise<BillingSummary> {

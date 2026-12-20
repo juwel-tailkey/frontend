@@ -16,6 +16,7 @@ type BigQueryConnectionFormProps = {
   projectId?: number;
   submitLabel: string;
   saving?: boolean;
+  variant?: "default" | "setup";
   onSubmit: (formData: FormData) => Promise<void>;
 };
 
@@ -29,6 +30,7 @@ export function BigQueryConnectionForm({
   projectId,
   submitLabel,
   saving = false,
+  variant = "default",
   onSubmit
 }: BigQueryConnectionFormProps) {
   const [gcpProjectId, setGcpProjectId] = useState(values.gcpProjectId);
@@ -39,6 +41,7 @@ export function BigQueryConnectionForm({
   const [datasetsLoading, setDatasetsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [keyValidated, setKeyValidated] = useState(isConnected);
 
   useEffect(() => {
     if (!existingFilename || serviceAccountFile) {
@@ -50,7 +53,11 @@ export function BigQueryConnectionForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existingFilename, projectId]);
 
-  async function loadDatasets(file: File | null, projectIdFromKey: string, preferredDatasetId: string) {
+  async function loadDatasets(
+    file: File | null,
+    projectIdFromKey: string,
+    preferredDatasetId: string
+  ): Promise<BigQueryDatasetOption | null> {
     setDatasetsLoading(true);
     setError(null);
 
@@ -68,18 +75,54 @@ export function BigQueryConnectionForm({
     try {
       const nextDatasets = await fetchBigQueryDatasets(formData);
       setDatasets(nextDatasets);
-      const selected = nextDatasets.find((dataset) => dataset.id === preferredDatasetId) ?? nextDatasets[0];
+      const selected = nextDatasets.find((dataset) => dataset.id === preferredDatasetId) ?? nextDatasets[0] ?? null;
       if (selected) {
         setDatasetId(selected.id);
         if (selected.location) {
           setLocation(selected.location);
         }
       }
+      return selected;
     } catch (loadError: unknown) {
       setDatasets([]);
+      setKeyValidated(false);
       setError(loadError instanceof Error ? loadError.message : "Unable to load datasets.");
+      return null;
     } finally {
       setDatasetsLoading(false);
+    }
+  }
+
+  async function connectNow(
+    file: File | null,
+    nextGcpProjectId: string,
+    nextDatasetId: string,
+    nextLocation: string
+  ) {
+    if (!nextGcpProjectId.trim() || !nextDatasetId.trim()) {
+      return;
+    }
+
+    if (!file && !existingFilename && !isConnected) {
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("gcp_project_id", nextGcpProjectId.trim());
+    formData.append("dataset_id", nextDatasetId.trim());
+    formData.append("location", nextLocation);
+    if (file) {
+      formData.append("service_account", file);
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      await onSubmit(formData);
+    } catch (submitError: unknown) {
+      setError(submitError instanceof Error ? submitError.message : "Unable to save BigQuery connection.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -87,6 +130,7 @@ export function BigQueryConnectionForm({
     setServiceAccountFile(file);
     setError(null);
     setDatasets([]);
+    setKeyValidated(false);
 
     if (!file) {
       return;
@@ -104,10 +148,19 @@ export function BigQueryConnectionForm({
       }
 
       setGcpProjectId(projectIdFromKey);
-      await loadDatasets(file, projectIdFromKey, "");
+      const selected = await loadDatasets(file, projectIdFromKey, "");
+      if (!selected) {
+        return;
+      }
+
+      setKeyValidated(true);
+      if (variant === "setup") {
+        await connectNow(file, projectIdFromKey, selected.id, selected.location || "US");
+      }
     } catch {
       setGcpProjectId("");
       setDatasetId("");
+      setKeyValidated(false);
       setError("The service account file is not valid JSON.");
     }
   }
@@ -115,8 +168,13 @@ export function BigQueryConnectionForm({
   function handleDatasetChange(nextDatasetId: string) {
     setDatasetId(nextDatasetId);
     const selected = datasets.find((dataset) => dataset.id === nextDatasetId);
+    const nextLocation = selected?.location || location;
     if (selected?.location) {
       setLocation(selected.location);
+    }
+
+    if (variant === "setup" && (serviceAccountFile || existingFilename || isConnected)) {
+      void connectNow(serviceAccountFile, gcpProjectId, nextDatasetId, nextLocation);
     }
   }
 
@@ -139,27 +197,74 @@ export function BigQueryConnectionForm({
       return;
     }
 
-    const formData = new FormData();
-    formData.append("gcp_project_id", gcpProjectId.trim());
-    formData.append("dataset_id", datasetId.trim());
-    formData.append("location", location);
-    if (serviceAccountFile) {
-      formData.append("service_account", serviceAccountFile);
-    }
-
-    setSubmitting(true);
-    try {
-      await onSubmit(formData);
-    } catch (submitError: unknown) {
-      setError(submitError instanceof Error ? submitError.message : "Unable to save BigQuery connection.");
-    } finally {
-      setSubmitting(false);
-    }
+    await connectNow(serviceAccountFile, gcpProjectId, datasetId, location);
   }
 
   const locationOptions = location && !defaultLocations.includes(location)
     ? [location, ...defaultLocations]
     : defaultLocations;
+
+  const keyLabel = serviceAccountFile?.name || existingFilename || "";
+
+  if (variant === "setup") {
+    return (
+      <form className="setup-bq-form" onSubmit={handleSubmit}>
+        <div className="setup-form-grid">
+          <label className={keyValidated ? "is-valid" : undefined}>
+            <span>Service account JSON key</span>
+            <div className={keyValidated ? "setup-file-field is-valid" : "setup-file-field"}>
+              <span className={keyLabel ? "setup-file-name" : "setup-file-name is-placeholder"}>
+                {keyLabel || "Upload JSON key"}
+              </span>
+              <input
+                className="setup-file-input"
+                type="file"
+                accept=".json,application/json"
+                onChange={(event) => void handleServiceAccountChange(event.target.files?.[0] ?? null)}
+              />
+            </div>
+            {keyValidated && gcpProjectId ? (
+              <small className="setup-key-status">
+                Key validated · read-only access to project {gcpProjectId}
+              </small>
+            ) : datasetsLoading ? (
+              <small className="file-hint">Validating key and loading datasets…</small>
+            ) : submitting ? (
+              <small className="file-hint">Connecting…</small>
+            ) : null}
+          </label>
+
+          <label>
+            <span>GA4 export dataset</span>
+            <select
+              value={datasetId}
+              onChange={(event) => handleDatasetChange(event.target.value)}
+              disabled={datasetsLoading || (datasets.length === 0 && !datasetId)}
+              required
+            >
+              {datasets.length === 0 && !datasetId && (
+                <option value="">
+                  {datasetsLoading ? "Loading datasets..." : "Upload a JSON key to load datasets"}
+                </option>
+              )}
+              {datasets.map((dataset) => (
+                <option key={dataset.id} value={dataset.id}>
+                  {dataset.id} › events_*
+                </option>
+              ))}
+              {datasetId && !datasets.some((dataset) => dataset.id === datasetId) && (
+                <option value={datasetId}>
+                  {datasetId} › events_*
+                </option>
+              )}
+            </select>
+          </label>
+        </div>
+
+        {error && <p className="auth-error">{error}</p>}
+      </form>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit}>
