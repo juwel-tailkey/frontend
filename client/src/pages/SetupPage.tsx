@@ -14,6 +14,8 @@ import { CreateProjectStep } from "../components/setup/CreateProjectStep";
 import { GoalEndpointModal } from "../components/setup/GoalEndpointModal";
 import { ProjectBasicsStep } from "../components/setup/ProjectBasicsStep";
 import { SetupStepper } from "../components/setup/SetupStepper";
+import { useActiveProject } from "../context/ActiveProjectContext";
+import { useBillingStatus } from "../context/BillingStatusContext";
 import { useDateRange } from "../context/DateRangeContext";
 import type { GoalEndpoint, SetupState } from "../types";
 
@@ -30,6 +32,8 @@ export function SetupPage() {
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [goalsLoading, setGoalsLoading] = useState(false);
   const { dateRange } = useDateRange();
+  const { refresh: refreshBilling } = useBillingStatus();
+  const { refresh: refreshProject } = useActiveProject();
   const navigate = useNavigate();
 
   const requestedStep = useMemo(() => {
@@ -52,6 +56,8 @@ export function SetupPage() {
           setSetup(state);
           setAvailableGoals([]);
           setCurrentStep(clampStep(requestedStep || state.currentStep));
+          void refreshBilling().catch(() => undefined);
+          void refreshProject();
         }
       })
       .catch((requestError: unknown) => {
@@ -63,7 +69,7 @@ export function SetupPage() {
     return () => {
       isMounted = false;
     };
-  }, [requestedStep]);
+  }, [requestedStep, refreshBilling, refreshProject]);
 
   async function goToStep(step: number) {
     const nextStep = clampStep(step);

@@ -94,6 +94,7 @@ function ProductOutlet() {
   const { status, loading, error } = useBillingStatus();
   const location = useLocation();
   const onBilling = location.pathname.startsWith("/dashboard/billing");
+  const onSetup = location.pathname.startsWith("/setup");
 
   if (loading) {
     return (
@@ -116,6 +117,10 @@ function ProductOutlet() {
   }
 
   if (!status.access && !onBilling) {
+    if (status.needsProject) {
+      return onSetup ? <Outlet /> : <Navigate to="/setup" replace />;
+    }
+
     return <Navigate to="/dashboard/billing" replace />;
   }
 

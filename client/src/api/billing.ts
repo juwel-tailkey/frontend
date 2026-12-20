@@ -4,6 +4,7 @@ export type BillingStatusName = "trialing" | "active" | "past_due" | "incomplete
 
 export interface BillingStatus {
   access: boolean;
+  needsProject: boolean;
   status: BillingStatusName;
   trialEndsAt: string | null;
   daysLeft: number | null;

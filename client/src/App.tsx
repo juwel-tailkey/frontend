@@ -5,6 +5,7 @@ import { GuestRoute } from "./components/GuestRoute";
 import { ProtectedAppShell } from "./components/ProtectedAppShell";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
+import { fetchActiveProject } from "./api/activeProject";
 import { fetchBillingStatus } from "./api/billing";
 import { fetchSetupState } from "./api";
 import { AdminLayout } from "./layouts/AdminLayout";
@@ -69,32 +70,43 @@ function SetupHomeRedirect() {
   useEffect(() => {
     let isMounted = true;
 
-    fetchBillingStatus()
-      .then((status) => {
+    fetchActiveProject()
+      .then((project) => {
         if (!isMounted) {
           return;
         }
 
-        if (!status.access) {
-          setTarget("/dashboard/billing");
+        if (!project) {
+          setTarget("/setup");
           return;
         }
 
-        return fetchSetupState()
-          .then((state) => {
-            if (isMounted) {
-              setTarget(state.completed ? "/dashboard" : "/setup");
-            }
-          })
-          .catch(() => {
-            if (isMounted) {
-              setTarget("/setup");
-            }
-          });
+        return fetchBillingStatus().then((status) => {
+          if (!isMounted) {
+            return;
+          }
+
+          if (!status.access) {
+            setTarget("/dashboard/billing");
+            return;
+          }
+
+          return fetchSetupState()
+            .then((state) => {
+              if (isMounted) {
+                setTarget(state.completed ? "/dashboard" : "/setup");
+              }
+            })
+            .catch(() => {
+              if (isMounted) {
+                setTarget("/setup");
+              }
+            });
+        });
       })
       .catch(() => {
         if (isMounted) {
-          setTarget("/dashboard/billing");
+          setTarget("/setup");
         }
       });
 
