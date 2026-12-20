@@ -32,17 +32,42 @@ export function BigQueryConnectionForm({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  async function handleServiceAccountChange(file: File | null) {
+    setServiceAccountFile(file);
+    setError(null);
+
+    if (!file) {
+      return;
+    }
+
+    try {
+      const parsed = JSON.parse(await file.text()) as { project_id?: unknown };
+      const projectId = typeof parsed.project_id === "string" ? parsed.project_id.trim() : "";
+
+      if (!projectId) {
+        setGcpProjectId("");
+        setError("The service account JSON does not include a project_id.");
+        return;
+      }
+
+      setGcpProjectId(projectId);
+    } catch {
+      setGcpProjectId("");
+      setError("The service account file is not valid JSON.");
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
 
-    if (!gcpProjectId.trim()) {
-      setError("GCP Project ID is required.");
+    if (!isConnected && !existingFilename && !serviceAccountFile) {
+      setError("Service account JSON file is required.");
       return;
     }
 
-    if (!isConnected && !existingFilename && !serviceAccountFile) {
-      setError("Service account JSON file is required.");
+    if (!gcpProjectId.trim()) {
+      setError("GCP Project ID is required.");
       return;
     }
 
@@ -71,11 +96,21 @@ export function BigQueryConnectionForm({
       <h2>Direct Connect</h2>
 
       <div className="setup-form-grid">
+        <label className="span-2">
+          <span>Service Account JSON Key</span>
+          <input
+            type="file"
+            accept=".json,application/json"
+            onChange={(event) => void handleServiceAccountChange(event.target.files?.[0] ?? null)}
+          />
+          {existingFilename && <small className="file-hint">Current file: {existingFilename}</small>}
+        </label>
+
         <label>
           <span>GCP Project ID</span>
           <input
             value={gcpProjectId}
-            placeholder="my-gcp-project-id"
+            placeholder="Filled from the JSON key"
             onChange={(event) => setGcpProjectId(event.target.value)}
             required
           />
@@ -97,16 +132,6 @@ export function BigQueryConnectionForm({
             <option value="EU">EU</option>
             <option value="asia-southeast1">asia-southeast1</option>
           </select>
-        </label>
-
-        <label>
-          <span>Service Account JSON Key</span>
-          <input
-            type="file"
-            accept=".json,application/json"
-            onChange={(event) => setServiceAccountFile(event.target.files?.[0] ?? null)}
-          />
-          {existingFilename && <small className="file-hint">Current file: {existingFilename}</small>}
         </label>
       </div>
 
