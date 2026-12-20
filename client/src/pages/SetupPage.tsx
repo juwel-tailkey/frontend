@@ -130,7 +130,8 @@ export function SetupPage() {
         }
         const nextState = await completeSetup();
         setSetup(nextState);
-        navigate("/dashboard");
+        await refreshProject();
+        navigate("/dashboard/projects");
       }
     } catch (nextError: unknown) {
       setError(nextError instanceof Error ? nextError.message : "Unable to save setup.");
