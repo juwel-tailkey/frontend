@@ -146,6 +146,7 @@ export function ProjectFormPage() {
               location: project?.location || "US"
             }}
             existingFilename={project?.serviceAccountFilename}
+            projectId={project?.id}
             isConnected={project?.isConnected}
             selectedReport={project?.selectedReport}
             submitLabel={isEdit ? "Save project" : "Create project"}

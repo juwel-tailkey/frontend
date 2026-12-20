@@ -42,8 +42,9 @@ export async function createProject(formData: FormData): Promise<ProjectRecord> 
 }
 
 export async function updateProject(id: number, formData: FormData): Promise<ProjectRecord> {
+  formData.append("_method", "PUT");
   const response = await authFetch(`/api/projects/${id}`, {
-    method: "PUT",
+    method: "POST",
     body: formData
   });
 

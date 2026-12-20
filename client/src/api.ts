@@ -46,6 +46,30 @@ export function updateProjectSetup(update: ProjectUpdate): Promise<SetupState> {
   return authFetchJson<SetupState>("/api/setup/project", jsonRequest("PUT", update));
 }
 
+export type BigQueryDatasetOption = {
+  id: string;
+  location: string | null;
+};
+
+export async function fetchBigQueryDatasets(formData: FormData): Promise<BigQueryDatasetOption[]> {
+  const response = await authFetch("/api/bigquery/datasets", {
+    method: "POST",
+    body: formData
+  });
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as {
+      error?: string;
+      errors?: Record<string, string[]>;
+    } | null;
+    const validationMessage = payload?.errors ? Object.values(payload.errors).flat().join(" ") : null;
+    throw new Error(validationMessage || payload?.error || `Unable to load datasets: ${response.status}`);
+  }
+
+  const payload = (await response.json()) as { datasets: BigQueryDatasetOption[] };
+  return payload.datasets;
+}
+
 export async function connectBigQuery(formData: FormData): Promise<SetupState> {
   const response = await authFetch("/api/setup/connect", {
     method: "POST",
